@@ -282,12 +282,12 @@ function defaultData() {
   lifts.sumo.equip = 'halt1';
   const I = (lift, sets, reps, rest, added = false, group = '') => ({id: uid(), lift, sets, reps, rest, added, group});
   return {
-    version: 10,
+    version: 11,
     settings: {startDate: null, weekOverride: 0, factors: [0.65, 0.825], autoTimer: true, sound: true},
     lifts,
     sessions: [
       {id: 'lun', name: 'Fessiers A', day: 1, warmup: WARMUPS.lun.slice(), items: [
-        I('hip', 4, 8, 150), I('bulg', 3, 10, 90), I('rdl', 3, 10, 90, true),
+        I('hip', 4, 8, 150), I('bulg', 3, 10, 90), {...I('rdl', 3, 10, 90, true), alt: {lift: 'hyper', reps: 15, rest: 90}},
         I('kickD', 3, 12, 60, true),
         I('abdm', 3, 15, 0, false, 'A'), I('fire', 3, 15, 60, true, 'A')]},
       {id: 'mer', name: 'Haut du corps (supersets)', day: 3, warmup: WARMUPS.mer.slice(), items: [
@@ -324,7 +324,7 @@ function load() {
 /* Mises à jour : v2 = Haut du corps rééquilibré + séance optionnelle ; v3 = Haut du corps en supersets */
 function migrate() {
   const v = S.version || 1;
-  if (v >= 10) return;
+  if (v >= 11) return;
   const d = defaultData(), msg = [];
   if (v < 2) {
   for (const k of ['dcH', 'tirH', 'incl', 'hammer', 'triOH', 'crunch', 'releve', 'planche', 'elev']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
@@ -390,7 +390,14 @@ function migrate() {
       msg.push('Fessiers A raccourcie (≈ 1 h)');
     }
   }
-  S.version = 10;
+  if (v < 11) {
+    const rdl = S.sessions.find(x => x.id === 'lun')?.items.find(i => i.lift === 'rdl');
+    if (rdl && !rdl.alt && S.lifts.hyper && !S.sessions.find(x => x.id === 'lun').items.some(i => i.lift === 'hyper')) {
+      rdl.alt = {lift: 'hyper', reps: 15, rest: 90};
+      msg.push('soulevé de terre roumain ↔ hyperextension en alternance');
+    }
+  }
+  S.version = 11;
   if (S.draft && !S.draft.exercises.some(e => e.sets.some(x => x.done))) S.draft = null;
   save();
   if (msg.length) setTimeout(() => toast('Programme mis à jour : ' + msg.join(' + ')), 400);
@@ -422,7 +429,7 @@ function plannedWeight(it, f) {
   const h = holdOf(it); if (h != null) return h;
   return loadAt(it.lift, f, it.pct || 100);
 }
-function clearHolds(liftId) { delete S.holds[liftId]; S.sessions.forEach(x => x.items.forEach(i => { if (i.lift === liftId) delete S.holds[i.id]; })); }
+function clearHolds(liftId) { delete S.holds[liftId]; S.sessions.forEach(x => x.items.forEach(i => { if (i.lift === liftId) delete S.holds[i.id]; if (i.alt && i.alt.lift === liftId) delete S.holds[i.id + ':alt']; })); }
 function kg(liftId, w) {
   const l = S.lifts[liftId];
   if (w == null) return 'charge à définir';
@@ -450,15 +457,30 @@ function buildDraft(sess) {
   return {
     sessionId: sess.id, sessionName: sess.name, date: today(), start: null, week: w, factor: f,
     touched: false, feel: 0, note: '', warm: (sess.warmup || []).map(() => false),
-    exercises: sess.items.filter(it => S.lifts[it.lift]).map(it => {
-      const l = S.lifts[it.lift], pw = plannedWeight(it, f), n = setsFor(it, w);
-      return {
-        itemId: it.id, lift: it.lift, name: l.name, added: !!it.added, group: it.group || '',
-        plannedSets: n, plannedReps: it.reps, plannedWeight: pw, held: holdOf(it) != null, pct: it.pct || 100, rest: it.rest,
-        sets: Array.from({length: n}, () => ({reps: it.reps, weight: pw, done: false})),
-        feel: 0, note: '', open: false,
-      };
-    }),
+    exercises: sess.items.filter(it => S.lifts[it.lift]).map(it => makeEx(it, w, f, useAlt(sess, it))),
+  };
+}
+/* Alternance : un exercice peut alterner avec un autre d'une séance à l'autre */
+const hasAlt = it => !!(it.alt && S.lifts[it.alt.lift]);
+const altItem = it => ({id: it.id + ':alt', lift: it.alt.lift, sets: it.sets, reps: it.alt.reps || it.reps,
+  rest: it.alt.rest ?? it.rest, pct: 100, group: it.group, added: it.added});
+function useAlt(sess, it) {
+  if (!hasAlt(it)) return false;
+  for (let i = S.history.length - 1; i >= 0; i--) {
+    const h = S.history[i]; if (h.sessionId !== sess.id) continue;
+    const ex = h.exercises.find(e => (e.lift === it.lift || e.lift === it.alt.lift) && e.sets.some(x => x.done));
+    if (ex) return ex.lift === it.lift;
+  }
+  return false;
+}
+function makeEx(it, w, f, alt) {
+  const src = alt ? altItem(it) : it, l = S.lifts[src.lift], pw = plannedWeight(src, f), n = setsFor(src, w);
+  return {
+    itemId: src.id, baseItem: it.id, isAlt: !!alt, altOther: hasAlt(it) ? S.lifts[alt ? it.lift : it.alt.lift].name : '',
+    lift: src.lift, name: l.name, added: !!it.added, group: it.group || '',
+    plannedSets: n, plannedReps: src.reps, plannedWeight: pw, held: holdOf(src) != null, pct: src.pct || 100, rest: src.rest,
+    sets: Array.from({length: n}, () => ({reps: src.reps, weight: pw, done: false})),
+    feel: 0, note: '', open: false,
   };
 }
 function ensureDraft(sess) {
@@ -583,13 +605,15 @@ function exCard(e, i, g) {
     : e.plannedWeight == null
     ? `<div class="info warn">Charge à définir : saisis le poids utilisé aujourd’hui, il servira de référence pour la suite.</div>` : '';
   const held = e.held ? ` <span class="badge">charge gardée</span>` : '';
+  const altInfo = e.altOther ? `<div class="info">🔁 En alternance avec <b>${esc(e.altOther)}</b> : une séance sur deux.
+    ${e.sets.some(x => x.done) ? '' : `<div class="row"><button class="small ghost" data-act="swapalt" data-e="${i}">Faire ${esc(e.altOther)} aujourd’hui</button></div>`}</div>` : '';
   return `<section class="card ${e.added ? 'added' : ''}">
     <div class="row between"><h3>${g ? `<span class="badge">${g.label}</span> ` : `${i + 1}. `}${esc(e.name)}</h3>${e.added ? '<span class="badge added">Ajouté</span>' : ''}</div>
     ${l.target ? `<div class="sm" style="margin:2px 0 -2px;color:var(--accent)">🎯 ${esc(l.target)}</div>` : ''}
     <div class="target">Prévu : <b>${e.plannedSets} × ${repsTxt(e.lift, e.plannedReps)}</b> · <b>${kg(e.lift, e.plannedWeight)}</b>${e.pct && e.pct !== 100 ? ` <span class="muted">(${e.pct} %)</span>` : ''}${held} · ${
       g && i !== g.last ? `<b>→ enchaîne avec ${esc(e.group + (g.pos + 2))}</b>` : g ? `repos ${restLabel(e.rest)} après le superset` : `repos ${restLabel(e.rest)}`}</div>
     ${IMGS.has(e.lift) ? `<div class="exhead">${demo(e.lift)}<div class="tip">${esc(l.tip || '')}</div></div>` : l.tip ? `<div class="tip">${esc(l.tip)}</div>` : ''}
-    ${define}${lastInfo}
+    ${altInfo}${define}${lastInfo}
     <div class="sets">${e.sets.map((s, j) => `
       <div class="set ${s.done ? 'done' : ''}" id="set-${i}-${j}">
         <span class="n">${j + 1}</span>
@@ -870,6 +894,12 @@ function viewProgram() {
           <div><label>% de la charge 100 %</label><input inputmode="numeric" data-p="pct" ${a} value="${it.pct || 100}"></div>
         </div>
         <div class="calc" id="calc-${si}-${ii}">${calcLine(it)}</div>
+        <div class="pgrid" style="grid-template-columns:2fr 1fr 1fr;margin-top:10px">
+          <div><label>🔁 En alternance avec</label><input data-p="altname" ${a} value="${hasAlt(it) ? esc(S.lifts[it.alt.lift].name) : ''}" placeholder="aucun"></div>
+          ${hasAlt(it) ? `<div><label>Reps</label><input inputmode="numeric" data-p="altreps" ${a} value="${it.alt.reps || it.reps}"></div>
+          <div><label>100 % (kg)</label><input inputmode="decimal" data-p="altbase" ${a} value="${S.lifts[it.alt.lift].base == null ? '' : fmt(S.lifts[it.alt.lift].base)}" placeholder="à déf."></div>` : ''}
+        </div>
+        ${hasAlt(it) ? `<div class="calc">↳ ${esc(S.lifts[it.alt.lift].name)} : ${calcLine(altItem(it))}</div>` : ''}
         ${others.length ? `<div class="calc">↔ Charge partagée avec : ${others.map(esc).join(', ')}</div>` : ''}
         <div class="acts">
           <button class="small" data-act="pup" ${a} ${ii === 0 ? 'disabled' : ''}>↑</button>
@@ -980,6 +1010,11 @@ document.addEventListener('click', ev => {
     case 'unzoom': $('#zoom').hidden = true; break;
     case 'wtoggle': { d.warm ||= []; const k = +b.dataset.k; d.warm[k] = !d.warm[k]; d.touched = true; if (d.warm[k] && !d.start) { d.start = Date.now(); keepAwake(); } save(); render(); break; }
     case 'wtimer': unlockAudio(); startTimer(+b.dataset.v, 'Échauffement'); break;
+    case 'swapalt': {
+      const ex = d.exercises[ei], sess = S.sessions.find(x => x.id === d.sessionId), it = sess && sess.items.find(x => x.id === ex.baseItem);
+      if (!it || !hasAlt(it) || ex.sets.some(x => x.done)) break;
+      d.exercises[ei] = makeEx(it, d.week, d.factor, !ex.isAlt); d.touched = true; save(); render(); break;
+    }
     case 'hmode': ui.histMode = b.dataset.v; render(); break;
     case 'hopen': ui.histDetail = b.dataset.id; render(); scrollTo(0, 0); break;
     case 'lopen': ui.liftDetail = b.dataset.id; render(); scrollTo(0, 0); break;
@@ -1047,6 +1082,13 @@ document.addEventListener('change', ev => {
   if (p === 'sopt') { s.optional = t.checked; return progChanged(true); }
   if (p === 'swarm') { s.warmup = t.value.split('\n').map(x => x.trim()).filter(Boolean); return progChanged(false); }
   if (p === 'group') { s.items[+t.dataset.ii].group = t.value; return progChanged(true); }
+  if (p === 'altname') {
+    const it = s.items[+t.dataset.ii], v = t.value.trim();
+    if (!v) delete it.alt; else it.alt = {lift: liftByName(v), reps: it.alt?.reps || it.reps, rest: it.alt?.rest ?? it.rest};
+    return progChanged(true);
+  }
+  if (p === 'altreps') { const it = s.items[+t.dataset.ii]; it.alt.reps = Math.max(1, Math.round(num(t.value) || it.alt.reps)); return progChanged(true); }
+  if (p === 'altbase') { const it = s.items[+t.dataset.ii], al = S.lifts[it.alt.lift]; al.base = num(t.value); delete al.est; clearHolds(it.alt.lift); return progChanged(true); }
   const it = s.items[+t.dataset.ii], l = S.lifts[it.lift];
   if (p === 'lname') { if (t.value.trim()) l.name = t.value.trim(); }
   else if (p === 'sets') it.sets = Math.max(1, Math.round(num(t.value) || it.sets));
