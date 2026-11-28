@@ -188,7 +188,7 @@ function toast(msg) { const t = document.createElement('div'); t.className = 'to
 function defaultData() {
   const L = (name, equip, base, side = '', tip = '') => ({name, equip, base, side, tip});
   const lifts = {
-    hip:    L('Hip thrust', 'barre', 110, '', 'Menton rentré, bassin en rétroversion en haut, pause 1 s.'),
+    hip:    L('Hip thrust', 'barre', 140, '', 'Menton rentré, bassin en rétroversion en haut, pause 1 s.'),
     bulg:   L('Fentes bulgares', 'haltere', 10, 'jambe', 'Buste penché en avant, pied avant loin du banc : focus fessiers.'),
     rdl:    L('Soulevé de terre roumain aux haltères', 'haltere', null, '', 'Hanches loin derrière, dos neutre, genoux souples.'),
     hyper:  L('Hyperextension orientée fessiers', 'pdc', null, '', 'Dos légèrement arrondi, pieds en dehors, serre les fessiers en haut.'),
@@ -218,7 +218,7 @@ function defaultData() {
   };
   const I = (lift, sets, reps, rest, added = false, group = '') => ({id: uid(), lift, sets, reps, rest, added, group});
   return {
-    version: 4,
+    version: 5,
     settings: {startDate: null, weekOverride: 0, factors: [0.65, 0.825], autoTimer: true, sound: true},
     lifts,
     sessions: [
@@ -235,7 +235,7 @@ function defaultData() {
         I('hammer', 3, 12, 60, true), I('triOH', 3, 12, 60, true), I('crunch', 3, 15, 45, true),
         I('releve', 3, 12, 45, true), I('planche', 3, 40, 45, true)]},
       {id: 'sam', name: 'Fessiers B (supersets)', day: 6, items: [
-        I('hip', 4, 10, 120),
+        {...I('hip', 4, 10, 120), pct: 90},
         I('sumo', 4, 12, 0, false, 'A'), I('bridgeU', 4, 12, 90, true, 'A'),
         I('stepb', 3, 10, 0, true, 'B'), I('abdp', 3, 15, 75, false, 'B'),
         I('pull', 3, 12, 0, true, 'C'), I('kick', 3, 12, 60, false, 'C')]},
@@ -259,7 +259,7 @@ function load() {
 /* Mises à jour : v2 = Haut du corps rééquilibré + séance optionnelle ; v3 = Haut du corps en supersets */
 function migrate() {
   const v = S.version || 1;
-  if (v >= 4) return;
+  if (v >= 5) return;
   const d = defaultData(), msg = [];
   if (v < 2) {
   for (const k of ['dcH', 'tirH', 'incl', 'hammer', 'triOH', 'crunch', 'releve', 'planche', 'elev']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
@@ -276,6 +276,11 @@ function migrate() {
   }
   msg.push('séance optionnelle');
   }
+  if (v < 5) {
+    if (S.lifts.hip && S.lifts.hip.base === 110) { S.lifts.hip.base = 140; clearHolds('hip'); msg.push('hip thrust 140 kg'); }
+    const samH = S.sessions.find(x => x.id === 'sam')?.items.find(i => i.lift === 'hip');
+    if (samH && !samH.pct) samH.pct = 90;
+  }
   if (!S.lifts.bridgeU) S.lifts.bridgeU = d.lifts.bridgeU;
   const sam = S.sessions.find(x => x.id === 'sam');
   if (sam && sam.items.map(i => i.lift).join() === 'sumo,hip,pull,stepb,abdp,kick') {
@@ -289,7 +294,7 @@ function migrate() {
     if (mer2.name === 'Haut du corps') mer2.name = 'Haut du corps (supersets)';
     msg.push('Haut du corps en supersets');
   }
-  S.version = 4;
+  S.version = 5;
   if (S.draft && !S.draft.exercises.some(e => e.sets.some(x => x.done))) S.draft = null;
   save();
   if (msg.length) setTimeout(() => toast('Programme mis à jour : ' + msg.join(' + ')), 400);
@@ -311,14 +316,17 @@ function factorFor(w) { return w === 1 ? S.settings.factors[0] : w === 2 ? S.set
 function weekLabel(w) { return w <= 3 ? `Reprise S${w} · ${Math.round(factorFor(w) * 100)} %` : 'Programme normal'; }
 function setsFor(item, w) { return w === 1 ? Math.max(1, item.sets - 1) : item.sets; }
 function stepOf(liftId) { return (EQUIP[S.lifts[liftId]?.equip] || EQUIP.machine).step; }
-function loadAt(liftId, f) {
+function loadAt(liftId, f, pct = 100) {
   const l = S.lifts[liftId]; if (!l || l.base == null) return null;
-  return roundStep(l.base * f, stepOf(liftId));
+  return roundStep(l.base * f * pct / 100, stepOf(liftId));
 }
-function plannedWeight(liftId, f) {
-  if (S.holds[liftId] != null) return S.holds[liftId];
-  return loadAt(liftId, f);
+/* Charge gardée : propre à l'exercice de la séance (ancien format : par exercice global) */
+const holdOf = it => S.holds[it.id] ?? S.holds[it.lift] ?? null;
+function plannedWeight(it, f) {
+  const h = holdOf(it); if (h != null) return h;
+  return loadAt(it.lift, f, it.pct || 100);
 }
+function clearHolds(liftId) { delete S.holds[liftId]; S.sessions.forEach(x => x.items.forEach(i => { if (i.lift === liftId) delete S.holds[i.id]; })); }
 function kg(liftId, w) {
   const l = S.lifts[liftId];
   if (w == null) return 'charge à définir';
@@ -347,10 +355,10 @@ function buildDraft(sess) {
     sessionId: sess.id, sessionName: sess.name, date: today(), start: null, week: w, factor: f,
     touched: false, feel: 0, note: '',
     exercises: sess.items.filter(it => S.lifts[it.lift]).map(it => {
-      const l = S.lifts[it.lift], pw = plannedWeight(it.lift, f), n = setsFor(it, w);
+      const l = S.lifts[it.lift], pw = plannedWeight(it, f), n = setsFor(it, w);
       return {
         itemId: it.id, lift: it.lift, name: l.name, added: !!it.added, group: it.group || '',
-        plannedSets: n, plannedReps: it.reps, plannedWeight: pw, held: S.holds[it.lift] != null, rest: it.rest,
+        plannedSets: n, plannedReps: it.reps, plannedWeight: pw, held: holdOf(it) != null, pct: it.pct || 100, rest: it.rest,
         sets: Array.from({length: n}, () => ({reps: it.reps, weight: pw, done: false})),
         feel: 0, note: '', open: false,
       };
@@ -457,7 +465,7 @@ function exCard(e, i, g) {
   const held = e.held ? ` <span class="badge">charge gardée</span>` : '';
   return `<section class="card ${e.added ? 'added' : ''}">
     <div class="row between"><h3>${g ? `<span class="badge">${g.label}</span> ` : `${i + 1}. `}${esc(e.name)}</h3>${e.added ? '<span class="badge added">Ajouté</span>' : ''}</div>
-    <div class="target">Prévu : <b>${e.plannedSets} × ${repsTxt(e.lift, e.plannedReps)}</b> · <b>${kg(e.lift, e.plannedWeight)}</b>${held} · ${
+    <div class="target">Prévu : <b>${e.plannedSets} × ${repsTxt(e.lift, e.plannedReps)}</b> · <b>${kg(e.lift, e.plannedWeight)}</b>${e.pct && e.pct !== 100 ? ` <span class="muted">(${e.pct} %)</span>` : ''}${held} · ${
       g && i !== g.last ? `<b>→ enchaîne avec ${esc(e.group + (g.pos + 2))}</b>` : g ? `repos ${restLabel(e.rest)} après le superset` : `repos ${restLabel(e.rest)}`}</div>
     ${l.tip ? `<div class="tip">${esc(l.tip)}</div>` : ''}
     ${define}${lastInfo}
@@ -523,11 +531,11 @@ function finishSession() {
         // Première séance : la charge saisie devient la référence
         if (l && l.base == null) {
           const w = l.equip === 'pdc' ? (maxW ?? 0) : maxW;
-          if (w != null && (w > 0 || l.equip === 'pdc')) l.base = w === 0 ? 0 : roundStep(w / d.factor, stepOf(e.lift));
+          if (w != null && (w > 0 || l.equip === 'pdc')) l.base = w === 0 ? 0 : roundStep(w / (d.factor * (e.pct || 100) / 100), stepOf(e.lift));
         }
-        if (e.held) delete S.holds[e.lift];
+        if (e.held) { delete S.holds[e.itemId]; delete S.holds[e.lift]; }
       }
-      return {lift: e.lift, name: e.name, added: e.added, plannedSets: e.plannedSets, plannedReps: e.plannedReps,
+      return {lift: e.lift, itemId: e.itemId, name: e.name, added: e.added, plannedSets: e.plannedSets, plannedReps: e.plannedReps,
         plannedWeight: e.plannedWeight, sets: e.sets.map(s => ({reps: s.reps, weight: s.weight, done: s.done})),
         feel: e.feel, note: e.note, status, keepWeight: maxW, applied: false};
     }),
@@ -556,7 +564,7 @@ function applySuggestion(hid, k, accept) {
   if (accept) {
     const l = S.lifts[ex.lift];
     if (ex.status === 'up' && l && l.base != null) { l.base = +(l.base + stepOf(ex.lift)).toFixed(2); toast(`${l.name} : nouvelle référence ${fmt(l.base)} kg`); }
-    if (ex.status === 'keep') { S.holds[ex.lift] = ex.keepWeight; toast('Charge gardée pour la prochaine fois'); }
+    if (ex.status === 'keep') { S.holds[ex.itemId || ex.lift] = ex.keepWeight; toast('Charge gardée pour la prochaine fois'); }
   }
   ex.applied = true;
   invalidateDraft(); save(); render();
@@ -698,12 +706,12 @@ function viewLiftDetail() {
 
 /* ============ Vue : programme ============ */
 function usedIn(liftId) { return S.sessions.filter(s => s.items.some(i => i.lift === liftId)).map(s => s.name); }
-function calcLine(liftId) {
-  const l = S.lifts[liftId];
+function calcLine(it) {
+  const liftId = it.lift, l = S.lifts[liftId], pc = it.pct || 100;
   if (!l || l.base == null) return `Charge à définir à la première séance.`;
-  const f = S.settings.factors;
-  return `S1 : <b>${fmt(loadAt(liftId, f[0]))}</b> · S2 : <b>${fmt(loadAt(liftId, f[1]))}</b> · S3+ : <b>${fmt(loadAt(liftId, 1))}</b> kg${l.equip === 'haltere' ? ' /main' : ''}`
-    + (S.holds[liftId] != null ? ` · <span style="color:var(--warn)">prochaine fois : ${fmt(S.holds[liftId])} kg (gardée)</span>` : '');
+  const f = S.settings.factors, h = holdOf(it);
+  return `${pc !== 100 ? `${pc} % de ${fmt(l.base)} kg → ` : ''}S1 : <b>${fmt(loadAt(liftId, f[0], pc))}</b> · S2 : <b>${fmt(loadAt(liftId, f[1], pc))}</b> · S3+ : <b>${fmt(loadAt(liftId, 1, pc))}</b> kg${l.equip === 'haltere' ? ' /main' : ''}`
+    + (h != null ? ` · <span style="color:var(--warn)">prochaine fois : ${fmt(h)} kg (gardée)</span>` : '');
 }
 function viewProgram() {
   let h = `<h2>Programme</h2>
@@ -729,8 +737,9 @@ function viewProgram() {
           <div><label>Type (arrondi)</label><select data-p="equip" ${a}>${Object.entries(EQUIP).map(([k, v]) => `<option value="${k}" ${l.equip === k ? 'selected' : ''}>${v.label} · ${fmt(v.step)} kg</option>`).join('')}</select></div>
           <div><label>Répétitions</label><select data-p="side" ${a}>${Object.entries(SIDES).map(([k, v]) => `<option value="${k}" ${l.side === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
           <div><label>Superset</label><select data-p="group" ${a}>${['', 'A', 'B', 'C', 'D', 'E', 'F'].map(x => `<option value="${x}" ${(it.group || '') === x ? 'selected' : ''}>${x ? 'Superset ' + x : 'Aucun'}</option>`).join('')}</select></div>
+          <div><label>% de la charge 100 %</label><input inputmode="numeric" data-p="pct" ${a} value="${it.pct || 100}"></div>
         </div>
-        <div class="calc" id="calc-${si}-${ii}">${calcLine(it.lift)}</div>
+        <div class="calc" id="calc-${si}-${ii}">${calcLine(it)}</div>
         ${others.length ? `<div class="calc">↔ Charge partagée avec : ${others.map(esc).join(', ')}</div>` : ''}
         <div class="acts">
           <button class="small" data-act="pup" ${a} ${ii === 0 ? 'disabled' : ''}>↑</button>
@@ -903,11 +912,12 @@ document.addEventListener('change', ev => {
   else if (p === 'sets') it.sets = Math.max(1, Math.round(num(t.value) || it.sets));
   else if (p === 'reps') it.reps = Math.max(1, Math.round(num(t.value) || it.reps));
   else if (p === 'rest') it.rest = Math.max(0, Math.round(num(t.value) ?? it.rest));
-  else if (p === 'base') { l.base = num(t.value); delete S.holds[it.lift]; }
+  else if (p === 'base') { l.base = num(t.value); clearHolds(it.lift); }
+  else if (p === 'pct') { const v = num(t.value); it.pct = v && v > 0 && v <= 150 ? Math.round(v) : 100; delete S.holds[it.id]; }
   else if (p === 'equip') l.equip = t.value;
   else if (p === 'side') l.side = t.value;
   progChanged(false);
-  const c = document.getElementById(`calc-${t.dataset.si}-${t.dataset.ii}`); if (c) c.innerHTML = calcLine(it.lift);
+  const c = document.getElementById(`calc-${t.dataset.si}-${t.dataset.ii}`); if (c) c.innerHTML = calcLine(it);
 });
 
 /* ============ Export / import ============ */
