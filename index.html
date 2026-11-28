@@ -162,6 +162,7 @@ const EQUIP = {
   barre:   {label:'Barre', step:2.5},
   machine: {label:'Machine / poulie', step:2.5},
   haltere: {label:'Haltères (par main)', step:1},
+  halt1:   {label:'Un seul haltère', step:1},
   pdc:     {label:'Poids du corps (+ lest)', step:2.5},
 };
 const SIDES = {'':'—', jambe:'par jambe', bras:'par bras', 's':'en secondes'};
@@ -185,6 +186,8 @@ const restLabel = sec => sec >= 60 ? (sec % 60 ? `${Math.floor(sec/60)} min ${pa
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2200); }
 
 /* ============ Données par défaut ============ */
+const ESTIMATES = {rdl: 16, hyper: 5, abdm: 40, kick: 10, sumo: 24, pull: 25, stepb: 8, abdp: 5,
+  row: 12, dev: 7, dcH: 10, elev: 4, tirH: 30, incl: 8, hammer: 7, triOH: 10, crunch: 20};
 function defaultData() {
   const L = (name, equip, base, side = '', tip = '') => ({name, equip, base, side, tip});
   const lifts = {
@@ -216,9 +219,12 @@ function defaultData() {
     releve: L('Relevés de jambes', 'pdc', 0, '', 'Bas du dos plaqué, monte le bassin, descente lente.'),
     planche:L('Gainage planche', 'pdc', 0, 's', 'Fessiers et abdos serrés, corps aligné.'),
   };
+  // Charges estimées (100 %) à partir des charges connues : à ajuster à la première séance
+  for (const [k, w] of Object.entries(ESTIMATES)) { lifts[k].base = w; lifts[k].est = true; }
+  lifts.sumo.equip = 'halt1';
   const I = (lift, sets, reps, rest, added = false, group = '') => ({id: uid(), lift, sets, reps, rest, added, group});
   return {
-    version: 5,
+    version: 6,
     settings: {startDate: null, weekOverride: 0, factors: [0.65, 0.825], autoTimer: true, sound: true},
     lifts,
     sessions: [
@@ -259,7 +265,7 @@ function load() {
 /* Mises à jour : v2 = Haut du corps rééquilibré + séance optionnelle ; v3 = Haut du corps en supersets */
 function migrate() {
   const v = S.version || 1;
-  if (v >= 5) return;
+  if (v >= 6) return;
   const d = defaultData(), msg = [];
   if (v < 2) {
   for (const k of ['dcH', 'tirH', 'incl', 'hammer', 'triOH', 'crunch', 'releve', 'planche', 'elev']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
@@ -275,6 +281,12 @@ function migrate() {
     S.sessions.splice(at >= 0 ? at + 1 : S.sessions.length, 0, d.sessions.find(x => x.id === 'opt'));
   }
   msg.push('séance optionnelle');
+  }
+  if (v < 6) {
+    let n = 0;
+    for (const [k, w] of Object.entries(ESTIMATES)) if (S.lifts[k] && S.lifts[k].base == null) { S.lifts[k].base = w; S.lifts[k].est = true; n++; }
+    if (S.lifts.sumo && S.lifts.sumo.equip === 'haltere') S.lifts.sumo.equip = 'halt1';
+    if (n) msg.push(`${n} charges estimées`);
   }
   if (v < 5) {
     if (S.lifts.hip && S.lifts.hip.base === 110) { S.lifts.hip.base = 140; clearHolds('hip'); msg.push('hip thrust 140 kg'); }
@@ -294,7 +306,7 @@ function migrate() {
     if (mer2.name === 'Haut du corps') mer2.name = 'Haut du corps (supersets)';
     msg.push('Haut du corps en supersets');
   }
-  S.version = 5;
+  S.version = 6;
   if (S.draft && !S.draft.exercises.some(e => e.sets.some(x => x.done))) S.draft = null;
   save();
   if (msg.length) setTimeout(() => toast('Programme mis à jour : ' + msg.join(' + ')), 400);
@@ -460,7 +472,9 @@ function exCard(e, i, g) {
     lastInfo = `<div class="info"><span class="muted">Dernière fois (${shortDate(last.h.date)}) :</span> ${ds.map(s => s.reps).join(' / ')} ${repUnit(e.lift)} · ${kg(e.lift, Math.max(...ds.map(s => s.weight ?? 0)))}
       ${suggestionLine(last.h, last.k, true)}</div>`;
   }
-  const define = e.plannedWeight == null
+  const define = l.est && e.plannedWeight != null
+    ? `<div class="info warn">Charge estimée : ajuste le poids si besoin, l’appli recalera ta référence sur ce que tu as vraiment fait.</div>`
+    : e.plannedWeight == null
     ? `<div class="info warn">Charge à définir : saisis le poids utilisé aujourd’hui, il servira de référence pour la suite.</div>` : '';
   const held = e.held ? ` <span class="badge">charge gardée</span>` : '';
   return `<section class="card ${e.added ? 'added' : ''}">
@@ -534,6 +548,11 @@ function finishSession() {
           if (w != null && (w > 0 || l.equip === 'pdc')) l.base = w === 0 ? 0 : roundStep(w / (d.factor * (e.pct || 100) / 100), stepOf(e.lift));
         }
         if (e.held) { delete S.holds[e.itemId]; delete S.holds[e.lift]; }
+        // Charge estimée : recalée sur le poids réellement utilisé
+        if (l && l.est && maxW != null) {
+          if (e.plannedWeight == null || Math.abs(maxW - e.plannedWeight) > 0.01) l.base = roundStep(maxW / (d.factor * (e.pct || 100) / 100), stepOf(e.lift));
+          delete l.est;
+        }
       }
       return {lift: e.lift, itemId: e.itemId, name: e.name, added: e.added, plannedSets: e.plannedSets, plannedReps: e.plannedReps,
         plannedWeight: e.plannedWeight, sets: e.sets.map(s => ({reps: s.reps, weight: s.weight, done: s.done})),
@@ -711,6 +730,7 @@ function calcLine(it) {
   if (!l || l.base == null) return `Charge à définir à la première séance.`;
   const f = S.settings.factors, h = holdOf(it);
   return `${pc !== 100 ? `${pc} % de ${fmt(l.base)} kg → ` : ''}S1 : <b>${fmt(loadAt(liftId, f[0], pc))}</b> · S2 : <b>${fmt(loadAt(liftId, f[1], pc))}</b> · S3+ : <b>${fmt(loadAt(liftId, 1, pc))}</b> kg${l.equip === 'haltere' ? ' /main' : ''}`
+    + (l.est ? ` · <span style="color:var(--warn)">estimée</span>` : '')
     + (h != null ? ` · <span style="color:var(--warn)">prochaine fois : ${fmt(h)} kg (gardée)</span>` : '');
 }
 function viewProgram() {
@@ -912,7 +932,7 @@ document.addEventListener('change', ev => {
   else if (p === 'sets') it.sets = Math.max(1, Math.round(num(t.value) || it.sets));
   else if (p === 'reps') it.reps = Math.max(1, Math.round(num(t.value) || it.reps));
   else if (p === 'rest') it.rest = Math.max(0, Math.round(num(t.value) ?? it.rest));
-  else if (p === 'base') { l.base = num(t.value); clearHolds(it.lift); }
+  else if (p === 'base') { l.base = num(t.value); delete l.est; clearHolds(it.lift); }
   else if (p === 'pct') { const v = num(t.value); it.pct = v && v > 0 && v <= 150 ? Math.round(v) : 100; delete S.holds[it.id]; }
   else if (p === 'equip') l.equip = t.value;
   else if (p === 'side') l.side = t.value;
