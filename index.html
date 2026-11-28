@@ -206,6 +206,7 @@ function defaultData() {
     pull:   L('Pull-through à la poulie', 'machine', null, '', 'Charnière de hanche, verrouille en serrant les fessiers.'),
     stepb:  L('Step-up sur banc', 'haltere', null, 'jambe', 'Banc haut, buste penché, pousse dans le talon.'),
     abdp:   L('Abduction à la poulie', 'machine', null, 'jambe', 'Mouvement lent, sans balancer le buste.'),
+    bridgeU:L('Glute bridge unilatéral', 'pdc', 0, 'jambe', 'Pied proche des fesses, pousse dans le talon, bassin bien droit. Ajoute un disque si trop facile.'),
     dcH:    L('Développé couché aux haltères', 'haltere', null, '', 'Omoplates serrées, coudes à 45°, descente contrôlée.'),
     tirH:   L('Tirage horizontal assis à la poulie', 'machine', null, '', 'Buste droit, tire vers le nombril, serre les omoplates.'),
     incl:   L('Développé incliné aux haltères', 'haltere', null, '', 'Banc à 30°, coudes sous les poignets.'),
@@ -217,7 +218,7 @@ function defaultData() {
   };
   const I = (lift, sets, reps, rest, added = false, group = '') => ({id: uid(), lift, sets, reps, rest, added, group});
   return {
-    version: 3,
+    version: 4,
     settings: {startDate: null, weekOverride: 0, factors: [0.65, 0.825], autoTimer: true, sound: true},
     lifts,
     sessions: [
@@ -233,9 +234,11 @@ function defaultData() {
         I('tirH', 3, 12, 75, true), I('incl', 3, 10, 90, true), I('elev', 3, 15, 60, true),
         I('hammer', 3, 12, 60, true), I('triOH', 3, 12, 60, true), I('crunch', 3, 15, 45, true),
         I('releve', 3, 12, 45, true), I('planche', 3, 40, 45, true)]},
-      {id: 'sam', name: 'Fessiers B', day: 6, items: [
-        I('sumo', 4, 12, 90), I('hip', 4, 10, 120), I('pull', 3, 12, 90, true),
-        I('stepb', 3, 10, 90, true), I('abdp', 3, 15, 60), I('kick', 3, 12, 60)]},
+      {id: 'sam', name: 'Fessiers B (supersets)', day: 6, items: [
+        I('hip', 4, 10, 120),
+        I('sumo', 4, 12, 0, false, 'A'), I('bridgeU', 4, 12, 90, true, 'A'),
+        I('stepb', 3, 10, 0, true, 'B'), I('abdp', 3, 15, 75, false, 'B'),
+        I('pull', 3, 12, 0, true, 'C'), I('kick', 3, 12, 60, false, 'C')]},
     ],
     history: [],
     holds: {},
@@ -256,7 +259,7 @@ function load() {
 /* Mises à jour : v2 = Haut du corps rééquilibré + séance optionnelle ; v3 = Haut du corps en supersets */
 function migrate() {
   const v = S.version || 1;
-  if (v >= 3) return;
+  if (v >= 4) return;
   const d = defaultData(), msg = [];
   if (v < 2) {
   for (const k of ['dcH', 'tirH', 'incl', 'hammer', 'triOH', 'crunch', 'releve', 'planche', 'elev']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
@@ -273,13 +276,20 @@ function migrate() {
   }
   msg.push('séance optionnelle');
   }
+  if (!S.lifts.bridgeU) S.lifts.bridgeU = d.lifts.bridgeU;
+  const sam = S.sessions.find(x => x.id === 'sam');
+  if (sam && sam.items.map(i => i.lift).join() === 'sumo,hip,pull,stepb,abdp,kick') {
+    sam.items = d.sessions.find(x => x.id === 'sam').items;
+    if (sam.name === 'Fessiers B') sam.name = 'Fessiers B (supersets)';
+    msg.push('Fessiers B en supersets');
+  }
   const mer2 = S.sessions.find(x => x.id === 'mer');
   if (mer2 && mer2.items.map(i => i.lift).join() === 'tirage,dev,row,dcH,face,curl,tri,stepp') {
     mer2.items = d.sessions.find(x => x.id === 'mer').items;
     if (mer2.name === 'Haut du corps') mer2.name = 'Haut du corps (supersets)';
     msg.push('Haut du corps en supersets');
   }
-  S.version = 3;
+  S.version = 4;
   if (S.draft && !S.draft.exercises.some(e => e.sets.some(x => x.done))) S.draft = null;
   save();
   if (msg.length) setTimeout(() => toast('Programme mis à jour : ' + msg.join(' + ')), 400);

@@ -1,5 +1,5 @@
 // Cache hors connexion. Incrémente VERSION après chaque modification de l'appli.
-const VERSION = 'muscu-v3';
+const VERSION = 'muscu-v4';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
