@@ -1,6 +1,10 @@
 // Cache hors connexion. Incrémente VERSION après chaque modification de l'appli.
-const VERSION = 'muscu-v9';
+const VERSION = 'muscu-v10';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png',
+  './img/kickD-0.jpg',
+  './img/kickD-1.jpg',
+  './img/fire-0.jpg',
+  './img/fire-1.jpg',
   './img/abdm-0.jpg',
   './img/abdm-1.jpg',
   './img/abdp-0.jpg',

@@ -211,7 +211,19 @@ function toast(msg) { const t = document.createElement('div'); t.className = 'to
 
 /* ============ Données par défaut ============ */
 /* Images (domaine public, Free Exercise DB) : img/<id>-0.jpg et -1.jpg */
-const IMGS = new Set(['hip','bulg','rdl','hyper','abdm','kick','tirage','row','dev','elev','face','curl','tri','stepp','sumo','pull','stepb','abdp','dcH','tirH','incl','hammer','triOH','crunch','releve','planche','bridgeU']);
+/* Muscles ciblés (affichés sur chaque exercice) */
+const TARGETS = {
+  hip: 'Grand fessier', bulg: 'Grand fessier · moyen fessier (stabilité)', rdl: 'Grand fessier · ischios',
+  hyper: 'Grand fessier · bas du dos', abdm: 'Moyen et petit fessier', kick: 'Grand fessier',
+  kickD: 'Grand et moyen fessier', fire: 'Petit et moyen fessier', sumo: 'Grand fessier · adducteurs',
+  bridgeU: 'Grand fessier · moyen fessier (stabilité)', stepb: 'Grand fessier · moyen fessier (stabilité)',
+  abdp: 'Moyen et petit fessier', pull: 'Grand fessier · ischios', stepp: 'Grand fessier · moyen fessier (stabilité)',
+  tirage: 'Dos (grand dorsal)', row: 'Dos (milieu) · grand dorsal', dev: 'Épaules (avant)', dcH: 'Pectoraux · triceps',
+  face: 'Arrière d’épaule · posture', curl: 'Biceps', tri: 'Triceps', tirH: 'Dos (milieu)', incl: 'Haut des pectoraux · épaules',
+  elev: 'Épaules (côté)', hammer: 'Biceps · avant-bras', triOH: 'Triceps (longue portion)', crunch: 'Abdos (grand droit)',
+  releve: 'Abdos (bas)', planche: 'Gainage profond',
+};
+const IMGS = new Set(['hip','bulg','rdl','hyper','abdm','kick','tirage','row','dev','elev','face','curl','tri','stepp','sumo','pull','stepb','abdp','dcH','tirH','incl','hammer','triOH','crunch','releve','planche','bridgeU','kickD','fire']);
 const demo = (id, zoomable = true) => IMGS.has(id) ? `<button class="demo" ${zoomable ? `data-act="zoom" data-id="${id}"` : ''} aria-label="Voir le mouvement"><img src="img/${id}-0.jpg" alt="" loading="lazy"><img class="b" src="img/${id}-1.jpg" alt="" loading="lazy">${zoomable ? '<span class="z">⤢</span>' : ''}</button>` : '';
 /* Échauffement par séance (une étape par ligne ; « N min » ajoute un minuteur). Pas de cardio : l'arrivée à pied sert d'échauffement général. */
 const WARMUPS = {
@@ -229,7 +241,7 @@ const WARMUPS = {
         'Activation : 10 squats sumo au poids du corps, descente lente',
         'Activation : 15 pas latéraux avec élastique (ou 15 abductions à vide)'],
 };
-const ESTIMATES = {rdl: 16, hyper: 5, abdm: 40, kick: 10, sumo: 24, pull: 25, stepb: 8, abdp: 5,
+const ESTIMATES = {rdl: 16, hyper: 5, abdm: 40, kick: 10, kickD: 10, sumo: 24, pull: 25, stepb: 8, abdp: 5,
   row: 12, dev: 7, dcH: 10, elev: 4, tirH: 30, incl: 8, hammer: 7, triOH: 10, crunch: 20};
 function defaultData() {
   const L = (name, equip, base, side = '', tip = '') => ({name, equip, base, side, tip});
@@ -251,7 +263,9 @@ function defaultData() {
     sumo:   L('Squat sumo avec haltère', 'haltere', null, '', 'Pieds larges, pointes ouvertes, hanches vers l’arrière.'),
     pull:   L('Pull-through à la poulie', 'machine', null, '', 'Charnière de hanche, verrouille en serrant les fessiers.'),
     stepb:  L('Step-up sur banc', 'haltere', null, 'jambe', 'Banc haut, buste penché, pousse dans le talon.'),
-    abdp:   L('Abduction à la poulie', 'machine', null, 'jambe', 'Mouvement lent, sans balancer le buste.'),
+    abdp:   L('Abduction à la poulie', 'machine', null, 'jambe', 'Buste droit, pointe de pied légèrement vers le bas, mouvement lent sans balancer.'),
+    kickD:  L('Kickback en diagonale à la poulie', 'machine', null, 'jambe', 'Tire la jambe en arrière ET vers l’extérieur (vers 45°), bassin fixe.'),
+    fire:   L('Fire hydrant (abduction à quatre pattes)', 'pdc', 0, 'jambe', 'Genou plié à 90°, monte la cuisse sur le côté sans pencher le bassin. Lest à la cheville si trop facile.'),
     bridgeU:L('Glute bridge unilatéral', 'pdc', 0, 'jambe', 'Pied proche des fesses, pousse dans le talon, bassin bien droit. Ajoute un disque si trop facile.'),
     dcH:    L('Développé couché aux haltères', 'haltere', null, '', 'Omoplates serrées, coudes à 45°, descente contrôlée.'),
     tirH:   L('Tirage horizontal assis à la poulie', 'machine', null, '', 'Buste droit, tire vers le nombril, serre les omoplates.'),
@@ -264,16 +278,18 @@ function defaultData() {
   };
   // Charges estimées (100 %) à partir des charges connues : à ajuster à la première séance
   for (const [k, w] of Object.entries(ESTIMATES)) { lifts[k].base = w; lifts[k].est = true; }
+  for (const [k, t] of Object.entries(TARGETS)) if (lifts[k]) lifts[k].target = t;
   lifts.sumo.equip = 'halt1';
   const I = (lift, sets, reps, rest, added = false, group = '') => ({id: uid(), lift, sets, reps, rest, added, group});
   return {
-    version: 8,
+    version: 9,
     settings: {startDate: null, weekOverride: 0, factors: [0.65, 0.825], autoTimer: true, sound: true},
     lifts,
     sessions: [
       {id: 'lun', name: 'Fessiers A', day: 1, warmup: WARMUPS.lun.slice(), items: [
         I('hip', 4, 8, 150), I('bulg', 3, 10, 90), I('rdl', 3, 10, 120, true),
-        I('hyper', 3, 15, 90, true), I('abdm', 3, 15, 60), I('kick', 3, 12, 60)]},
+        I('hyper', 3, 15, 90, true), I('abdm', 3, 15, 60), I('kickD', 3, 12, 60, true),
+        I('fire', 3, 15, 45, true)]},
       {id: 'mer', name: 'Haut du corps (supersets)', day: 3, warmup: WARMUPS.mer.slice(), items: [
         I('tirage', 4, 10, 0, false, 'A'), I('dev', 4, 10, 90, true, 'A'),
         I('row', 4, 10, 0, true, 'B'), I('dcH', 4, 10, 90, true, 'B'),
@@ -308,7 +324,7 @@ function load() {
 /* Mises à jour : v2 = Haut du corps rééquilibré + séance optionnelle ; v3 = Haut du corps en supersets */
 function migrate() {
   const v = S.version || 1;
-  if (v >= 8) return;
+  if (v >= 9) return;
   const d = defaultData(), msg = [];
   if (v < 2) {
   for (const k of ['dcH', 'tirH', 'incl', 'hammer', 'triOH', 'crunch', 'releve', 'planche', 'elev']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
@@ -324,6 +340,17 @@ function migrate() {
     S.sessions.splice(at >= 0 ? at + 1 : S.sessions.length, 0, d.sessions.find(x => x.id === 'opt'));
   }
   msg.push('séance optionnelle');
+  }
+  if (v < 9) {
+    for (const k of ['kickD', 'fire']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
+    for (const [k, t] of Object.entries(TARGETS)) if (S.lifts[k] && !S.lifts[k].target) S.lifts[k].target = t;
+    if (S.lifts.abdp && S.lifts.abdp.tip === 'Mouvement lent, sans balancer le buste.') S.lifts.abdp.tip = d.lifts.abdp.tip;
+    const lun = S.sessions.find(x => x.id === 'lun');
+    if (lun && lun.items.map(i => i.lift).join() === 'hip,bulg,rdl,hyper,abdm,kick') {
+      const kk = lun.items[5]; kk.lift = 'kickD'; kk.added = true;
+      lun.items.push(d.sessions.find(x => x.id === 'lun').items.find(i => i.lift === 'fire'));
+      msg.push('Fessiers A : moyen et petit fessier renforcés');
+    }
   }
   if (v < 8) {
     S.sessions.forEach(x => { if (x.warmup) x.warmup = x.warmup.filter(t => !t.startsWith('Cardio léger 5 min')); });
@@ -356,7 +383,7 @@ function migrate() {
     if (mer2.name === 'Haut du corps') mer2.name = 'Haut du corps (supersets)';
     msg.push('Haut du corps en supersets');
   }
-  S.version = 8;
+  S.version = 9;
   if (S.draft && !S.draft.exercises.some(e => e.sets.some(x => x.done))) S.draft = null;
   save();
   if (msg.length) setTimeout(() => toast('Programme mis à jour : ' + msg.join(' + ')), 400);
@@ -551,6 +578,7 @@ function exCard(e, i, g) {
   const held = e.held ? ` <span class="badge">charge gardée</span>` : '';
   return `<section class="card ${e.added ? 'added' : ''}">
     <div class="row between"><h3>${g ? `<span class="badge">${g.label}</span> ` : `${i + 1}. `}${esc(e.name)}</h3>${e.added ? '<span class="badge added">Ajouté</span>' : ''}</div>
+    ${l.target ? `<div class="sm" style="margin:2px 0 -2px;color:var(--accent)">🎯 ${esc(l.target)}</div>` : ''}
     <div class="target">Prévu : <b>${e.plannedSets} × ${repsTxt(e.lift, e.plannedReps)}</b> · <b>${kg(e.lift, e.plannedWeight)}</b>${e.pct && e.pct !== 100 ? ` <span class="muted">(${e.pct} %)</span>` : ''}${held} · ${
       g && i !== g.last ? `<b>→ enchaîne avec ${esc(e.group + (g.pos + 2))}</b>` : g ? `repos ${restLabel(e.rest)} après le superset` : `repos ${restLabel(e.rest)}`}</div>
     ${IMGS.has(e.lift) ? `<div class="exhead">${demo(e.lift)}<div class="tip">${esc(l.tip || '')}</div></div>` : l.tip ? `<div class="tip">${esc(l.tip)}</div>` : ''}
