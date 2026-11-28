@@ -188,7 +188,10 @@ const EQUIP = {
   haltere: {label:'Haltères (par main)', step:1},
   halt1:   {label:'Un seul haltère', step:1},
   pdc:     {label:'Poids du corps (+ lest)', step:2.5},
+  band:    {label:'Élastique (niveaux 1 à 5)', step:1},
 };
+const BANDS = ['', 'très léger', 'léger', 'moyen', 'fort', 'très fort'];
+const isBand = id => S.lifts[id]?.equip === 'band';
 const SIDES = {'':'—', jambe:'par jambe', bras:'par bras', 's':'en secondes'};
 
 /* ============ Utilitaires ============ */
@@ -241,7 +244,7 @@ const WARMUPS = {
         'Activation : 10 squats sumo au poids du corps, descente lente',
         'Activation : 15 pas latéraux avec élastique (ou 15 abductions à vide)'],
 };
-const ESTIMATES = {rdl: 16, hyper: 5, abdm: 40, kick: 10, kickD: 10, sumo: 24, pull: 25, stepb: 8, abdp: 5,
+const ESTIMATES = {fire: 2, rdl: 16, hyper: 5, abdm: 40, kick: 10, kickD: 10, sumo: 24, pull: 25, stepb: 8, abdp: 5,
   row: 12, dev: 7, dcH: 10, elev: 4, tirH: 30, incl: 8, hammer: 7, triOH: 10, crunch: 20};
 function defaultData() {
   const L = (name, equip, base, side = '', tip = '') => ({name, equip, base, side, tip});
@@ -265,7 +268,7 @@ function defaultData() {
     stepb:  L('Step-up sur banc', 'haltere', null, 'jambe', 'Banc haut, buste penché, pousse dans le talon.'),
     abdp:   L('Abduction à la poulie', 'machine', null, 'jambe', 'Buste droit, pointe de pied légèrement vers le bas, mouvement lent sans balancer.'),
     kickD:  L('Kickback en diagonale à la poulie', 'machine', null, 'jambe', 'Tire la jambe en arrière ET vers l’extérieur (vers 45°), bassin fixe.'),
-    fire:   L('Fire hydrant (abduction à quatre pattes)', 'pdc', 0, 'jambe', 'Genou plié à 90°, monte la cuisse sur le côté sans pencher le bassin. Lest à la cheville si trop facile.'),
+    fire:   L('Fire hydrant avec élastique', 'band', 2, 'jambe', 'Élastique au-dessus des genoux, genou plié à 90°, monte la cuisse sur le côté sans pencher le bassin.'),
     bridgeU:L('Glute bridge unilatéral', 'pdc', 0, 'jambe', 'Pied proche des fesses, pousse dans le talon, bassin bien droit. Ajoute un disque si trop facile.'),
     dcH:    L('Développé couché aux haltères', 'haltere', null, '', 'Omoplates serrées, coudes à 45°, descente contrôlée.'),
     tirH:   L('Tirage horizontal assis à la poulie', 'machine', null, '', 'Buste droit, tire vers le nombril, serre les omoplates.'),
@@ -282,7 +285,7 @@ function defaultData() {
   lifts.sumo.equip = 'halt1';
   const I = (lift, sets, reps, rest, added = false, group = '') => ({id: uid(), lift, sets, reps, rest, added, group});
   return {
-    version: 11,
+    version: 12,
     settings: {startDate: null, weekOverride: 0, factors: [0.65, 0.825], autoTimer: true, sound: true},
     lifts,
     sessions: [
@@ -324,7 +327,7 @@ function load() {
 /* Mises à jour : v2 = Haut du corps rééquilibré + séance optionnelle ; v3 = Haut du corps en supersets */
 function migrate() {
   const v = S.version || 1;
-  if (v >= 11) return;
+  if (v >= 12) return;
   const d = defaultData(), msg = [];
   if (v < 2) {
   for (const k of ['dcH', 'tirH', 'incl', 'hammer', 'triOH', 'crunch', 'releve', 'planche', 'elev']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
@@ -397,7 +400,15 @@ function migrate() {
       msg.push('soulevé de terre roumain ↔ hyperextension en alternance');
     }
   }
-  S.version = 11;
+  if (v < 12) {
+    const fi = S.lifts.fire;
+    if (fi && fi.equip === 'pdc' && !fi.base) {
+      Object.assign(fi, {equip: 'band', base: 2, est: true, tip: d.lifts.fire.tip});
+      if (fi.name === 'Fire hydrant (abduction à quatre pattes)') fi.name = d.lifts.fire.name;
+      msg.push('fire hydrant avec élastique');
+    }
+  }
+  S.version = 12;
   if (S.draft && !S.draft.exercises.some(e => e.sets.some(x => x.done))) S.draft = null;
   save();
   if (msg.length) setTimeout(() => toast('Programme mis à jour : ' + msg.join(' + ')), 400);
@@ -421,8 +432,16 @@ function setsFor(item, w) { return w === 1 ? Math.max(1, item.sets - 1) : item.s
 function stepOf(liftId) { return (EQUIP[S.lifts[liftId]?.equip] || EQUIP.machine).step; }
 function loadAt(liftId, f, pct = 100) {
   const l = S.lifts[liftId]; if (!l || l.base == null) return null;
+  if (l.equip === 'band') return Math.max(1, Math.min(5, Math.round(l.base) - (f < 0.8 ? 1 : 0))); // élastique : un niveau de moins en semaine 1
   return roundStep(l.base * f * pct / 100, stepOf(liftId));
 }
+/* Référence 100 % déduite d'une charge réellement utilisée */
+function baseFrom(liftId, w, f, pct = 100) {
+  if (isBand(liftId)) return Math.max(1, Math.min(5, Math.round(w) + (f < 0.8 ? 1 : 0)));
+  return roundStep(w / (f * pct / 100), stepOf(liftId));
+}
+const loadTxt = (liftId, w) => isBand(liftId) ? (BANDS[w] || `niveau ${w}`) : `${fmt(w)} kg`;
+const stepTxt = liftId => isBand(liftId) ? '+1 niveau' : `+${fmt(stepOf(liftId))} kg`;
 /* Charge gardée : propre à l'exercice de la séance (ancien format : par exercice global) */
 const holdOf = it => S.holds[it.id] ?? S.holds[it.lift] ?? null;
 function plannedWeight(it, f) {
@@ -434,6 +453,7 @@ function kg(liftId, w) {
   const l = S.lifts[liftId];
   if (w == null) return 'charge à définir';
   if (l?.equip === 'pdc' && w === 0) return 'poids du corps';
+  if (l?.equip === 'band') return `élastique ${BANDS[w] || 'niveau ' + w}`;
   return `${fmt(w)} kg${l?.equip === 'haltere' ? ' /main' : ''}`;
 }
 function repsTxt(liftId, r) { const s = S.lifts[liftId]?.side; return s === 's' ? `${r} s` : `${r}${s ? ' /' + s : ''}`; }
@@ -569,7 +589,7 @@ function warmCard(sess, d) {
     ${ramp}</details>`;
 }
 function rampHTML(d) {
-  const e = d.exercises.find(x => x.plannedWeight > 0 && S.lifts[x.lift] && S.lifts[x.lift].equip !== 'pdc');
+  const e = d.exercises.find(x => x.plannedWeight > 0 && S.lifts[x.lift] && !['pdc', 'band'].includes(S.lifts[x.lift].equip));
   if (!e) return '';
   const l = S.lifts[e.lift], st = stepOf(e.lift), W = e.plannedWeight, seen = new Set();
   const scheme = W >= 40 ? [[.4, 10], [.6, 6], [.8, 3]] : [[.5, 10], [.75, 6]];
@@ -592,7 +612,7 @@ function groupsOf(list) {
 }
 function exCard(e, i, g) {
   const l = S.lifts[e.lift] || {};
-  const unit = l.equip === 'haltere' ? 'kg/m' : 'kg';
+  const unit = l.equip === 'haltere' ? 'kg/m' : l.equip === 'band' ? 'niv.' : 'kg';
   const last = lastFor(e.lift);
   let lastInfo = '';
   if (last) {
@@ -641,14 +661,15 @@ function suggestionLine(h, k, compact) {
     if (h.week < 3) return `<div class="sm" style="margin-top:4px">✅ Tout réussi : la progression de reprise continue.</div>`;
     if (ex.applied) return `<div class="sm" style="margin-top:4px">✅ Hausse appliquée.</div>`;
     if (!l || l.base == null) return '';
-    return `<div class="sm" style="margin-top:4px">✅ Tout réussi → légère hausse suggérée : <b>+${fmt(step)} kg</b> (${fmt(l.base)} → ${fmt(l.base + step)} kg)</div>
-      <div class="row"><button class="small primary" data-act="apply" data-h="${h.id}" data-k="${k}">Appliquer +${fmt(step)} kg</button>
+    if (isBand(ex.lift) && l.base >= 5) return `<div class="sm" style="margin-top:4px">✅ Tout réussi avec l’élastique le plus fort : ajoute des répétitions.</div>`;
+    return `<div class="sm" style="margin-top:4px">✅ Tout réussi → légère hausse suggérée : <b>${stepTxt(ex.lift)}</b> (${loadTxt(ex.lift, l.base)} → ${loadTxt(ex.lift, l.base + step)})</div>
+      <div class="row"><button class="small primary" data-act="apply" data-h="${h.id}" data-k="${k}">Appliquer ${stepTxt(ex.lift)}</button>
       <button class="small ghost" data-act="dismiss" data-h="${h.id}" data-k="${k}">Non merci</button></div>`;
   }
   if (ex.status === 'keep') {
     if (ex.applied) return `<div class="sm" style="margin-top:4px">➖ Charge gardée à ${kg(ex.lift, ex.keepWeight)}.</div>`;
     return `<div class="sm" style="margin-top:4px">💪 Un peu difficile → garder la même charge la prochaine fois (${kg(ex.lift, ex.keepWeight)}) ?</div>
-      <div class="row"><button class="small primary" data-act="apply" data-h="${h.id}" data-k="${k}">Garder ${fmt(ex.keepWeight)} kg</button>
+      <div class="row"><button class="small primary" data-act="apply" data-h="${h.id}" data-k="${k}">Garder ${loadTxt(ex.lift, ex.keepWeight)}</button>
       <button class="small ghost" data-act="dismiss" data-h="${h.id}" data-k="${k}">Suivre le plan</button></div>`;
   }
   return '';
@@ -676,12 +697,12 @@ function finishSession() {
         // Première séance : la charge saisie devient la référence
         if (l && l.base == null) {
           const w = l.equip === 'pdc' ? (maxW ?? 0) : maxW;
-          if (w != null && (w > 0 || l.equip === 'pdc')) l.base = w === 0 ? 0 : roundStep(w / (d.factor * (e.pct || 100) / 100), stepOf(e.lift));
+          if (w != null && (w > 0 || l.equip === 'pdc')) l.base = w === 0 ? 0 : baseFrom(e.lift, w, d.factor, e.pct || 100);
         }
         if (e.held) { delete S.holds[e.itemId]; delete S.holds[e.lift]; }
         // Charge estimée : recalée sur le poids réellement utilisé
         if (l && l.est && maxW != null) {
-          if (e.plannedWeight == null || Math.abs(maxW - e.plannedWeight) > 0.01) l.base = roundStep(maxW / (d.factor * (e.pct || 100) / 100), stepOf(e.lift));
+          if (e.plannedWeight == null || Math.abs(maxW - e.plannedWeight) > 0.01) l.base = baseFrom(e.lift, maxW, d.factor, e.pct || 100);
           delete l.est;
         }
       }
@@ -700,7 +721,7 @@ function viewSummary() {
   const h = S.history.find(x => x.id === ui.summary);
   if (!h) { ui.summary = null; return viewSeance(); }
   const sets = h.exercises.reduce((a, e) => a + e.sets.filter(s => s.done).length, 0);
-  const vol = h.exercises.reduce((a, e) => a + e.sets.filter(s => s.done).reduce((b, s) => b + (s.reps || 0) * (s.weight || 0), 0), 0);
+  const vol = h.exercises.reduce((a, e) => a + e.sets.filter(s => s.done).reduce((b, s) => b + (isBand(e.lift) ? 0 : (s.reps || 0) * (s.weight || 0)), 0), 0);
   return `<h2>Séance enregistrée 🎉</h2>
   <p class="muted">${esc(h.sessionName)} · ${longDate(h.date)}</p>
   <div class="stat"><div><b>${h.duration ?? '—'}</b><span>minutes</span></div><div><b>${sets}</b><span>séries</span></div><div><b>${fmt(Math.round(vol))}</b><span>kg soulevés</span></div></div>
@@ -713,7 +734,7 @@ function applySuggestion(hid, k, accept) {
   const ex = h.exercises[k];
   if (accept) {
     const l = S.lifts[ex.lift];
-    if (ex.status === 'up' && l && l.base != null) { l.base = +(l.base + stepOf(ex.lift)).toFixed(2); toast(`${l.name} : nouvelle référence ${fmt(l.base)} kg`); }
+    if (ex.status === 'up' && l && l.base != null) { l.base = isBand(ex.lift) ? Math.min(5, l.base + 1) : +(l.base + stepOf(ex.lift)).toFixed(2); toast(`${l.name} : nouvelle référence ${loadTxt(ex.lift, l.base)}`); }
     if (ex.status === 'keep') { S.holds[ex.itemId || ex.lift] = ex.keepWeight; toast('Charge gardée pour la prochaine fois'); }
   }
   ex.applied = true;
@@ -861,6 +882,8 @@ function calcLine(it) {
   const liftId = it.lift, l = S.lifts[liftId], pc = it.pct || 100;
   if (!l || l.base == null) return `Charge à définir à la première séance.`;
   const f = S.settings.factors, h = holdOf(it);
+  if (l.equip === 'band') return `Élastique · S1 : <b>${loadTxt(liftId, loadAt(liftId, f[0]))}</b> · S2 et après : <b>${loadTxt(liftId, loadAt(liftId, 1))}</b> (niveau 100 % : 1 = très léger … 5 = très fort)`
+    + (l.est ? ` · <span style="color:var(--warn)">estimé</span>` : '') + (h != null ? ` · <span style="color:var(--warn)">prochaine fois : ${loadTxt(liftId, h)} (gardé)</span>` : '');
   return `${pc !== 100 ? `${pc} % de ${fmt(l.base)} kg → ` : ''}S1 : <b>${fmt(loadAt(liftId, f[0], pc))}</b> · S2 : <b>${fmt(loadAt(liftId, f[1], pc))}</b> · S3+ : <b>${fmt(loadAt(liftId, 1, pc))}</b> kg${l.equip === 'haltere' ? ' /main' : ''}`
     + (l.est ? ` · <span style="color:var(--warn)">estimée</span>` : '')
     + (h != null ? ` · <span style="color:var(--warn)">prochaine fois : ${fmt(h)} kg (gardée)</span>` : '');
@@ -888,7 +911,7 @@ function viewProgram() {
           <div><label>100 % (kg)</label><input inputmode="decimal" data-p="base" ${a} value="${l.base == null ? '' : fmt(l.base)}" placeholder="à déf."></div>
         </div>
         <div class="pgrid2">
-          <div><label>Type (arrondi)</label><select data-p="equip" ${a}>${Object.entries(EQUIP).map(([k, v]) => `<option value="${k}" ${l.equip === k ? 'selected' : ''}>${v.label} · ${fmt(v.step)} kg</option>`).join('')}</select></div>
+          <div><label>Type (arrondi)</label><select data-p="equip" ${a}>${Object.entries(EQUIP).map(([k, v]) => `<option value="${k}" ${l.equip === k ? 'selected' : ''}>${v.label}${k === 'band' ? '' : ` · ${fmt(v.step)} kg`}</option>`).join('')}</select></div>
           <div><label>Répétitions</label><select data-p="side" ${a}>${Object.entries(SIDES).map(([k, v]) => `<option value="${k}" ${l.side === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
           <div><label>Superset</label><select data-p="group" ${a}>${['', 'A', 'B', 'C', 'D', 'E', 'F'].map(x => `<option value="${x}" ${(it.group || '') === x ? 'selected' : ''}>${x ? 'Superset ' + x : 'Aucun'}</option>`).join('')}</select></div>
           <div><label>% de la charge 100 %</label><input inputmode="numeric" data-p="pct" ${a} value="${it.pct || 100}"></div>
