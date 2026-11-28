@@ -119,6 +119,9 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 .stat span{font-size:12px;color:var(--muted)}
 .switch{display:flex;justify-content:space-between;align-items:center;padding:8px 0}
 .switch input{width:26px;height:26px;min-height:0}
+.superset{border:1px solid var(--accent);border-radius:18px;padding:10px 8px 2px;margin-bottom:12px;background:var(--accent-soft)}
+.superset .card{margin-bottom:8px}
+.sshead{font-size:14px;margin:0 6px 10px}
 </style>
 </head>
 <body>
@@ -212,19 +215,20 @@ function defaultData() {
     releve: L('Relevés de jambes', 'pdc', 0, '', 'Bas du dos plaqué, monte le bassin, descente lente.'),
     planche:L('Gainage planche', 'pdc', 0, 's', 'Fessiers et abdos serrés, corps aligné.'),
   };
-  const I = (lift, sets, reps, rest, added = false) => ({id: uid(), lift, sets, reps, rest, added});
+  const I = (lift, sets, reps, rest, added = false, group = '') => ({id: uid(), lift, sets, reps, rest, added, group});
   return {
-    version: 2,
+    version: 3,
     settings: {startDate: null, weekOverride: 0, factors: [0.65, 0.825], autoTimer: true, sound: true},
     lifts,
     sessions: [
       {id: 'lun', name: 'Fessiers A', day: 1, items: [
         I('hip', 4, 8, 150), I('bulg', 3, 10, 90), I('rdl', 3, 10, 120, true),
         I('hyper', 3, 15, 90, true), I('abdm', 3, 15, 60), I('kick', 3, 12, 60)]},
-      {id: 'mer', name: 'Haut du corps', day: 3, items: [
-        I('tirage', 3, 10, 90), I('dev', 3, 10, 90, true), I('row', 3, 10, 75, true),
-        I('dcH', 3, 10, 90, true), I('face', 3, 15, 60), I('curl', 3, 12, 60),
-        I('tri', 3, 12, 60), I('stepp', 3, 12, 60)]},
+      {id: 'mer', name: 'Haut du corps (supersets)', day: 3, items: [
+        I('tirage', 4, 10, 0, false, 'A'), I('dev', 4, 10, 90, true, 'A'),
+        I('row', 4, 10, 0, true, 'B'), I('dcH', 4, 10, 90, true, 'B'),
+        I('curl', 3, 12, 0, false, 'C'), I('tri', 3, 12, 60, false, 'C'),
+        I('face', 3, 15, 0, false, 'D'), I('stepp', 3, 12, 60, false, 'D')]},
       {id: 'opt', name: 'Haut du corps B + abdos', day: 5, optional: true, items: [
         I('tirH', 3, 12, 75, true), I('incl', 3, 10, 90, true), I('elev', 3, 15, 60, true),
         I('hammer', 3, 12, 60, true), I('triOH', 3, 12, 60, true), I('crunch', 3, 15, 45, true),
@@ -249,25 +253,36 @@ function load() {
   S.history ||= []; S.holds ||= {};
   migrate();
 }
-/* Mise à jour v1 → v2 : séance Haut du corps rééquilibrée + séance optionnelle */
+/* Mises à jour : v2 = Haut du corps rééquilibré + séance optionnelle ; v3 = Haut du corps en supersets */
 function migrate() {
-  if ((S.version || 1) >= 2) return;
-  const d = defaultData();
+  const v = S.version || 1;
+  if (v >= 3) return;
+  const d = defaultData(), msg = [];
+  if (v < 2) {
   for (const k of ['dcH', 'tirH', 'incl', 'hammer', 'triOH', 'crunch', 'releve', 'planche', 'elev']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
   const mer = S.sessions.find(x => x.id === 'mer');
   const v1 = 'tirage,row,dev,elev,face,curl,tri,stepp';
   if (mer && mer.items.map(i => i.lift).join() === v1) {
-    const old = Object.fromEntries(mer.items.map(i => [i.lift, i]));
-    mer.items = d.sessions.find(x => x.id === 'mer').items.map(it => old[it.lift] ? {...old[it.lift]} : it);
+    mer.items = d.sessions.find(x => x.id === 'mer').items;
+    if (mer.name === 'Haut du corps') mer.name = 'Haut du corps (supersets)';
+    msg.push('Haut du corps rééquilibré en supersets');
   }
   if (!S.sessions.find(x => x.id === 'opt')) {
     const at = S.sessions.findIndex(x => x.id === 'mer');
     S.sessions.splice(at >= 0 ? at + 1 : S.sessions.length, 0, d.sessions.find(x => x.id === 'opt'));
   }
-  S.version = 2;
+  msg.push('séance optionnelle');
+  }
+  const mer2 = S.sessions.find(x => x.id === 'mer');
+  if (mer2 && mer2.items.map(i => i.lift).join() === 'tirage,dev,row,dcH,face,curl,tri,stepp') {
+    mer2.items = d.sessions.find(x => x.id === 'mer').items;
+    if (mer2.name === 'Haut du corps') mer2.name = 'Haut du corps (supersets)';
+    msg.push('Haut du corps en supersets');
+  }
+  S.version = 3;
   if (S.draft && !S.draft.exercises.some(e => e.sets.some(x => x.done))) S.draft = null;
   save();
-  setTimeout(() => toast('Programme mis à jour : nouvelle séance optionnelle'), 400);
+  if (msg.length) setTimeout(() => toast('Programme mis à jour : ' + msg.join(' + ')), 400);
 }
 function save() {
   try { localStorage.setItem(STORE, JSON.stringify(S)); }
@@ -324,7 +339,7 @@ function buildDraft(sess) {
     exercises: sess.items.filter(it => S.lifts[it.lift]).map(it => {
       const l = S.lifts[it.lift], pw = plannedWeight(it.lift, f), n = setsFor(it, w);
       return {
-        itemId: it.id, lift: it.lift, name: l.name, added: !!it.added,
+        itemId: it.id, lift: it.lift, name: l.name, added: !!it.added, group: it.group || '',
         plannedSets: n, plannedReps: it.reps, plannedWeight: pw, held: S.holds[it.lift] != null, rest: it.rest,
         sets: Array.from({length: n}, () => ({reps: it.reps, weight: pw, done: false})),
         feel: 0, note: '', open: false,
@@ -387,7 +402,13 @@ function viewSeance() {
   if (sess.optional) h += `<div class="info">Séance <b>optionnelle</b> : elle complète « Haut du corps » avec d’autres angles et les abdos. À faire seulement si tu te sens en forme${d.week === 1 ? ' (en semaine 1 de reprise, tu peux la sauter)' : ''}.</div>`;
   h += `<p class="muted sm" style="margin:0 0 12px">${intro}${d.date !== today() ? ` · séance commencée le ${shortDate(d.date)}` : ''}
     · <b style="color:var(--ink)">${doneSets}/${totSets}</b> séries${d.week === 1 ? ' · semaine 1 : une série de moins' : ''}</p>`;
-  d.exercises.forEach((e, i) => { h += exCard(e, i); });
+  const G = groupsOf(d.exercises);
+  d.exercises.forEach((e, i) => {
+    const g = G[i];
+    if (g && g.pos === 0) h += `<div class="superset"><div class="sshead"><b>Superset ${esc(e.group)}</b> · enchaîne les ${g.size} exercices sans pause, puis repos ${restLabel(d.exercises[g.last].rest)}</div>`;
+    h += exCard(e, i, g);
+    if (g && i === g.last) h += `</div>`;
+  });
   h += `<div class="card"><h3>Fin de séance</h3>
     <label style="margin-top:10px">Ressenti global</label>${feelBtns('s', d.feel)}
     <label>Note sur la séance</label><textarea data-f="snote" placeholder="Énergie, sommeil, douleurs…">${esc(d.note)}</textarea>
@@ -399,7 +420,19 @@ function feelBtns(target, val) {
   return `<div class="feel">${[1,2,3,4,5].map(n => `<button class="${val === n ? 'on' : ''}" data-act="feel" data-t="${target}" data-v="${n}">${n}</button>`).join('')}</div>
   <div class="legend" style="margin:-4px 0 10px"><span>1 = très dur</span><span>5 = très facile</span></div>`;
 }
-function exCard(e, i) {
+/* Supersets : exercices consécutifs portant la même lettre */
+function groupsOf(list) {
+  const r = []; let i = 0;
+  while (i < list.length) {
+    const g = list[i].group; let j = i;
+    if (g) while (j + 1 < list.length && list[j + 1].group === g) j++;
+    if (g && j > i) for (let k = i; k <= j; k++) r[k] = {first: i, last: j, pos: k - i, size: j - i + 1, label: g + (k - i + 1)};
+    else r[i] = null;
+    i = j + 1;
+  }
+  return r;
+}
+function exCard(e, i, g) {
   const l = S.lifts[e.lift] || {};
   const unit = l.equip === 'haltere' ? 'kg/m' : 'kg';
   const last = lastFor(e.lift);
@@ -413,12 +446,13 @@ function exCard(e, i) {
     ? `<div class="info warn">Charge à définir : saisis le poids utilisé aujourd’hui, il servira de référence pour la suite.</div>` : '';
   const held = e.held ? ` <span class="badge">charge gardée</span>` : '';
   return `<section class="card ${e.added ? 'added' : ''}">
-    <div class="row between"><h3>${i + 1}. ${esc(e.name)}</h3>${e.added ? '<span class="badge added">Ajouté</span>' : ''}</div>
-    <div class="target">Prévu : <b>${e.plannedSets} × ${repsTxt(e.lift, e.plannedReps)}</b> · <b>${kg(e.lift, e.plannedWeight)}</b>${held} · repos ${restLabel(e.rest)}</div>
+    <div class="row between"><h3>${g ? `<span class="badge">${g.label}</span> ` : `${i + 1}. `}${esc(e.name)}</h3>${e.added ? '<span class="badge added">Ajouté</span>' : ''}</div>
+    <div class="target">Prévu : <b>${e.plannedSets} × ${repsTxt(e.lift, e.plannedReps)}</b> · <b>${kg(e.lift, e.plannedWeight)}</b>${held} · ${
+      g && i !== g.last ? `<b>→ enchaîne avec ${esc(e.group + (g.pos + 2))}</b>` : g ? `repos ${restLabel(e.rest)} après le superset` : `repos ${restLabel(e.rest)}`}</div>
     ${l.tip ? `<div class="tip">${esc(l.tip)}</div>` : ''}
     ${define}${lastInfo}
     <div class="sets">${e.sets.map((s, j) => `
-      <div class="set ${s.done ? 'done' : ''}">
+      <div class="set ${s.done ? 'done' : ''}" id="set-${i}-${j}">
         <span class="n">${j + 1}</span>
         <div class="field"><input inputmode="numeric" data-f="reps" data-e="${i}" data-s="${j}" value="${s.reps ?? ''}" aria-label="Répétitions série ${j+1}"><span>${repUnit(e.lift)}</span></div>
         <div class="field"><input inputmode="decimal" data-f="weight" data-e="${i}" data-s="${j}" value="${s.weight == null ? '' : fmt(s.weight)}" placeholder="?" aria-label="Poids série ${j+1}"><span>${unit}</span></div>
@@ -663,7 +697,7 @@ function calcLine(liftId) {
 }
 function viewProgram() {
   let h = `<h2>Programme</h2>
-  <p class="sm muted" style="margin-top:-6px">Les exercices <span class="badge added">Ajouté</span> ont été proposés en complément : remplace-les librement. La charge « 100 % » est ta charge habituelle ; les semaines de reprise sont calculées automatiquement.</p>`;
+  <p class="sm muted" style="margin-top:-6px">Les exercices <span class="badge added">Ajouté</span> ont été proposés en complément : remplace-les librement. La charge « 100 % » est ta charge habituelle ; les semaines de reprise sont calculées automatiquement.<br><b>Supersets :</b> donne la même lettre à des exercices qui se suivent. Ils s’enchaînent sans pause, et le repos utilisé est celui du dernier exercice du superset.</p>`;
   S.sessions.forEach((s, si) => {
     h += `<section class="card" style="background:var(--bg)">
       <div class="sessHead"><div><label>Nom de la séance</label><input data-p="sname" data-si="${si}" value="${esc(s.name)}"></div>
@@ -674,7 +708,7 @@ function viewProgram() {
       const others = usedIn(it.lift).filter(n => n !== s.name);
       const a = `data-si="${si}" data-ii="${ii}"`;
       h += `<div class="card ${it.added ? 'added' : ''}" style="margin-bottom:10px">
-        <div class="row"><input class="pname grow" data-p="lname" ${a} value="${esc(l.name)}">${it.added ? '<span class="badge added">Ajouté</span>' : ''}</div>
+        <div class="row"><input class="pname grow" data-p="lname" ${a} value="${esc(l.name)}">${it.group ? `<span class="badge">Superset ${esc(it.group)}</span>` : ''}${it.added ? '<span class="badge added">Ajouté</span>' : ''}</div>
         <div class="pgrid">
           <div><label>Séries</label><input inputmode="numeric" data-p="sets" ${a} value="${it.sets}"></div>
           <div><label>Reps / s</label><input inputmode="numeric" data-p="reps" ${a} value="${it.reps}"></div>
@@ -684,6 +718,7 @@ function viewProgram() {
         <div class="pgrid2">
           <div><label>Type (arrondi)</label><select data-p="equip" ${a}>${Object.entries(EQUIP).map(([k, v]) => `<option value="${k}" ${l.equip === k ? 'selected' : ''}>${v.label} · ${fmt(v.step)} kg</option>`).join('')}</select></div>
           <div><label>Répétitions</label><select data-p="side" ${a}>${Object.entries(SIDES).map(([k, v]) => `<option value="${k}" ${l.side === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+          <div><label>Superset</label><select data-p="group" ${a}>${['', 'A', 'B', 'C', 'D', 'E', 'F'].map(x => `<option value="${x}" ${(it.group || '') === x ? 'selected' : ''}>${x ? 'Superset ' + x : 'Aucun'}</option>`).join('')}</select></div>
         </div>
         <div class="calc" id="calc-${si}-${ii}">${calcLine(it.lift)}</div>
         ${others.length ? `<div class="calc">↔ Charge partagée avec : ${others.map(esc).join(', ')}</div>` : ''}
@@ -751,15 +786,24 @@ document.addEventListener('click', ev => {
     case 'toggle': {
       unlockAudio();
       const e = d.exercises[ei], s = e.sets[+b.dataset.s];
+      let next = null;
       s.done = !s.done; d.touched = true;
       if (s.done) {
         if (!d.start) d.start = Date.now();
         keepAwake();
         e.sets.forEach((o, j) => { if (j > +b.dataset.s && !o.done && (o.weight === e.plannedWeight || o.weight == null)) o.weight = s.weight; });
         const last = ei === d.exercises.length - 1 && e.sets.every(x => x.done);
-        if (S.settings.autoTimer && !last) startTimer(e.rest, e.name);
+        const g = groupsOf(d.exercises)[ei], j = +b.dataset.s;
+        if (g && ei !== g.last) { next = [ei + 1, j]; toast(`Enchaîne : ${d.exercises[ei + 1].name}`); }
+        else {
+          if (S.settings.autoTimer && !last && e.rest > 0) startTimer(e.rest, g ? `superset ${e.group}` : e.name);
+          if (g) next = [g.first, j + 1];
+        }
       }
-      save(); render(); break;
+      save(); render();
+      const el = next && document.getElementById(`set-${next[0]}-${next[1]}`);
+      if (el && !el.classList.contains('done')) el.scrollIntoView({behavior: 'smooth', block: 'center'});
+      break;
     }
     case 'addset': { const e = d.exercises[ei], l = e.sets.at(-1); e.sets.push({reps: l.reps, weight: l.weight, done: false}); d.touched = true; save(); render(); break; }
     case 'delset': { const e = d.exercises[ei]; const k = e.sets.map(s => s.done).lastIndexOf(false); e.sets.splice(k >= 0 ? k : e.sets.length - 1, 1); d.touched = true; save(); render(); break; }
@@ -843,6 +887,7 @@ document.addEventListener('change', ev => {
   if (p === 'sname') { s.name = t.value.trim() || s.name; return progChanged(false); }
   if (p === 'sday') { s.day = +t.value; return progChanged(false); }
   if (p === 'sopt') { s.optional = t.checked; return progChanged(true); }
+  if (p === 'group') { s.items[+t.dataset.ii].group = t.value; return progChanged(true); }
   const it = s.items[+t.dataset.ii], l = S.lifts[it.lift];
   if (p === 'lname') { if (t.value.trim()) l.name = t.value.trim(); }
   else if (p === 'sets') it.sets = Math.max(1, Math.round(num(t.value) || it.sets));
