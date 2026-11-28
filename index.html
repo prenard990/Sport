@@ -213,23 +213,19 @@ function toast(msg) { const t = document.createElement('div'); t.className = 'to
 /* Images (domaine public, Free Exercise DB) : img/<id>-0.jpg et -1.jpg */
 const IMGS = new Set(['hip','bulg','rdl','hyper','abdm','kick','tirage','row','dev','elev','face','curl','tri','stepp','sumo','pull','stepb','abdp','dcH','tirH','incl','hammer','triOH','crunch','releve','planche','bridgeU']);
 const demo = (id, zoomable = true) => IMGS.has(id) ? `<button class="demo" ${zoomable ? `data-act="zoom" data-id="${id}"` : ''} aria-label="Voir le mouvement"><img src="img/${id}-0.jpg" alt="" loading="lazy"><img class="b" src="img/${id}-1.jpg" alt="" loading="lazy">${zoomable ? '<span class="z">⤢</span>' : ''}</button>` : '';
-/* Échauffement par séance (une étape par ligne ; « N min » ajoute un minuteur) */
+/* Échauffement par séance (une étape par ligne ; « N min » ajoute un minuteur). Pas de cardio : l'arrivée à pied sert d'échauffement général. */
 const WARMUPS = {
-  lun: ['Cardio léger 5 min : vélo, rameur ou marche inclinée',
-        'Mobilité hanches : 10 rotations de hanche par côté + 5 fentes avec rotation du buste par côté',
+  lun: ['Mobilité hanches : 10 rotations de hanche par côté + 5 fentes avec rotation du buste par côté',
         'Activation : 15 ponts fessiers au sol, pause 2 s en haut',
         'Activation : 15 pas latéraux avec élastique (ou 15 abductions à vide)'],
-  mer: ['Cardio léger 5 min : rameur ou elliptique avec les bras',
-        'Mobilité épaules : 10 cercles de bras vers l’avant + 10 vers l’arrière',
+  mer: ['Mobilité épaules : 10 cercles de bras vers l’avant + 10 vers l’arrière',
         'Mobilité : 10 passages d’épaules avec élastique ou bâton',
         'Activation : 15 face pull légers (élastique ou poulie)',
         'Activation : 10 pompes inclinées sur un banc'],
-  opt: ['Cardio léger 5 min : rameur ou elliptique',
-        'Mobilité : 8 chat-vache + 10 cercles de bras dans chaque sens',
+  opt: ['Mobilité : 8 chat-vache + 10 cercles de bras dans chaque sens',
         'Activation : 15 rotations externes d’épaule (élastique ou poulie légère)',
         'Gainage : 8 dead bugs par côté'],
-  sam: ['Cardio léger 5 min : vélo, rameur ou marche inclinée',
-        'Mobilité : 10 balancés de jambe avant-arrière + 10 sur le côté, par jambe',
+  sam: ['Mobilité : 10 balancés de jambe avant-arrière + 10 sur le côté, par jambe',
         'Activation : 10 squats sumo au poids du corps, descente lente',
         'Activation : 15 pas latéraux avec élastique (ou 15 abductions à vide)'],
 };
@@ -271,7 +267,7 @@ function defaultData() {
   lifts.sumo.equip = 'halt1';
   const I = (lift, sets, reps, rest, added = false, group = '') => ({id: uid(), lift, sets, reps, rest, added, group});
   return {
-    version: 7,
+    version: 8,
     settings: {startDate: null, weekOverride: 0, factors: [0.65, 0.825], autoTimer: true, sound: true},
     lifts,
     sessions: [
@@ -312,7 +308,7 @@ function load() {
 /* Mises à jour : v2 = Haut du corps rééquilibré + séance optionnelle ; v3 = Haut du corps en supersets */
 function migrate() {
   const v = S.version || 1;
-  if (v >= 7) return;
+  if (v >= 8) return;
   const d = defaultData(), msg = [];
   if (v < 2) {
   for (const k of ['dcH', 'tirH', 'incl', 'hammer', 'triOH', 'crunch', 'releve', 'planche', 'elev']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
@@ -328,6 +324,9 @@ function migrate() {
     S.sessions.splice(at >= 0 ? at + 1 : S.sessions.length, 0, d.sessions.find(x => x.id === 'opt'));
   }
   msg.push('séance optionnelle');
+  }
+  if (v < 8) {
+    S.sessions.forEach(x => { if (x.warmup) x.warmup = x.warmup.filter(t => !t.startsWith('Cardio léger 5 min')); });
   }
   if (v < 7) {
     S.sessions.forEach(x => { if (!x.warmup) x.warmup = (WARMUPS[x.id] || []).slice(); });
@@ -357,7 +356,7 @@ function migrate() {
     if (mer2.name === 'Haut du corps') mer2.name = 'Haut du corps (supersets)';
     msg.push('Haut du corps en supersets');
   }
-  S.version = 7;
+  S.version = 8;
   if (S.draft && !S.draft.exercises.some(e => e.sets.some(x => x.done))) S.draft = null;
   save();
   if (msg.length) setTimeout(() => toast('Programme mis à jour : ' + msg.join(' + ')), 400);
