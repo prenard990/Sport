@@ -282,14 +282,14 @@ function defaultData() {
   lifts.sumo.equip = 'halt1';
   const I = (lift, sets, reps, rest, added = false, group = '') => ({id: uid(), lift, sets, reps, rest, added, group});
   return {
-    version: 9,
+    version: 10,
     settings: {startDate: null, weekOverride: 0, factors: [0.65, 0.825], autoTimer: true, sound: true},
     lifts,
     sessions: [
       {id: 'lun', name: 'Fessiers A', day: 1, warmup: WARMUPS.lun.slice(), items: [
-        I('hip', 4, 8, 150), I('bulg', 3, 10, 90), I('rdl', 3, 10, 120, true),
-        I('hyper', 3, 15, 90, true), I('abdm', 3, 15, 60), I('kickD', 3, 12, 60, true),
-        I('fire', 3, 15, 45, true)]},
+        I('hip', 4, 8, 150), I('bulg', 3, 10, 90), I('rdl', 3, 10, 90, true),
+        I('kickD', 3, 12, 60, true),
+        I('abdm', 3, 15, 0, false, 'A'), I('fire', 3, 15, 60, true, 'A')]},
       {id: 'mer', name: 'Haut du corps (supersets)', day: 3, warmup: WARMUPS.mer.slice(), items: [
         I('tirage', 4, 10, 0, false, 'A'), I('dev', 4, 10, 90, true, 'A'),
         I('row', 4, 10, 0, true, 'B'), I('dcH', 4, 10, 90, true, 'B'),
@@ -324,7 +324,7 @@ function load() {
 /* Mises à jour : v2 = Haut du corps rééquilibré + séance optionnelle ; v3 = Haut du corps en supersets */
 function migrate() {
   const v = S.version || 1;
-  if (v >= 9) return;
+  if (v >= 10) return;
   const d = defaultData(), msg = [];
   if (v < 2) {
   for (const k of ['dcH', 'tirH', 'incl', 'hammer', 'triOH', 'crunch', 'releve', 'planche', 'elev']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
@@ -383,7 +383,14 @@ function migrate() {
     if (mer2.name === 'Haut du corps') mer2.name = 'Haut du corps (supersets)';
     msg.push('Haut du corps en supersets');
   }
-  S.version = 9;
+  if (v < 10) {
+    const lun = S.sessions.find(x => x.id === 'lun');
+    if (lun && lun.items.map(i => i.lift).join() === 'hip,bulg,rdl,hyper,abdm,kickD,fire') {
+      lun.items = d.sessions.find(x => x.id === 'lun').items;
+      msg.push('Fessiers A raccourcie (≈ 1 h)');
+    }
+  }
+  S.version = 10;
   if (S.draft && !S.draft.exercises.some(e => e.sets.some(x => x.done))) S.draft = null;
   save();
   if (msg.length) setTimeout(() => toast('Programme mis à jour : ' + msg.join(' + ')), 400);
