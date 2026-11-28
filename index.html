@@ -58,6 +58,20 @@ h3{font-size:17px;margin:0}
 .target{font-size:15px;color:var(--muted);margin:4px 0 10px}
 .target b{color:var(--ink)}
 .tip{font-size:13px;color:var(--muted);margin:-4px 0 10px;font-style:italic}
+.exhead{display:grid;grid-template-columns:136px 1fr;gap:12px;align-items:center;margin:0 0 10px}
+.exhead .tip{margin:0}
+.demo{display:block;position:relative;width:100%;aspect-ratio:3/2;padding:0;min-height:0;border-radius:12px;overflow:hidden;background:#fff}
+.demo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.demo img.b{animation:flip 2.6s ease-in-out infinite}
+@keyframes flip{0%,38%{opacity:0}50%,88%{opacity:1}100%{opacity:0}}
+.demo .z{position:absolute;right:5px;bottom:5px;background:rgba(0,0,0,.6);color:#fff;border-radius:8px;font-size:12px;padding:1px 6px}
+.pthumb{width:54px;height:36px;object-fit:cover;border-radius:6px;flex:none}
+#zoom{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.92);display:flex;flex-direction:column;justify-content:center;padding:20px 14px calc(20px + env(safe-area-inset-bottom))}
+#zoom[hidden]{display:none}
+#zoom .demo{max-width:620px;margin:0 auto}
+#zoom h3{margin:14px auto 6px;max-width:620px;width:100%}
+#zoom p{margin:0 auto 16px;max-width:620px;width:100%;color:var(--muted)}
+.credit{font-size:12px;color:var(--muted)}
 .info{font-size:14px;border-radius:10px;padding:9px 11px;margin:0 0 10px;background:var(--panel2)}
 .info.ok{background:var(--ok-soft)} .info.warn{background:var(--warn-soft)}
 .info .row{margin-top:8px}
@@ -146,6 +160,8 @@ hr{border:0;border-top:1px solid var(--line);margin:14px 0}
   <div class="bar"><i id="timerBar"></i></div>
 </div>
 
+<div id="zoom" hidden data-act="unzoom"></div>
+
 <nav>
   <button data-tab="seance"><span class="i">🏋️</span>Séance</button>
   <button data-tab="historique"><span class="i">📈</span>Historique</button>
@@ -186,6 +202,9 @@ const restLabel = sec => sec >= 60 ? (sec % 60 ? `${Math.floor(sec/60)} min ${pa
 function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2200); }
 
 /* ============ Données par défaut ============ */
+/* Images (domaine public, Free Exercise DB) : img/<id>-0.jpg et -1.jpg */
+const IMGS = new Set(['hip','bulg','rdl','hyper','abdm','kick','tirage','row','dev','elev','face','curl','tri','stepp','sumo','pull','stepb','abdp','dcH','tirH','incl','hammer','triOH','crunch','releve','planche','bridgeU']);
+const demo = (id, zoomable = true) => IMGS.has(id) ? `<button class="demo" ${zoomable ? `data-act="zoom" data-id="${id}"` : ''} aria-label="Voir le mouvement"><img src="img/${id}-0.jpg" alt="" loading="lazy"><img class="b" src="img/${id}-1.jpg" alt="" loading="lazy">${zoomable ? '<span class="z">⤢</span>' : ''}</button>` : '';
 const ESTIMATES = {rdl: 16, hyper: 5, abdm: 40, kick: 10, sumo: 24, pull: 25, stepb: 8, abdp: 5,
   row: 12, dev: 7, dcH: 10, elev: 4, tirH: 30, incl: 8, hammer: 7, triOH: 10, crunch: 20};
 function defaultData() {
@@ -481,7 +500,7 @@ function exCard(e, i, g) {
     <div class="row between"><h3>${g ? `<span class="badge">${g.label}</span> ` : `${i + 1}. `}${esc(e.name)}</h3>${e.added ? '<span class="badge added">Ajouté</span>' : ''}</div>
     <div class="target">Prévu : <b>${e.plannedSets} × ${repsTxt(e.lift, e.plannedReps)}</b> · <b>${kg(e.lift, e.plannedWeight)}</b>${e.pct && e.pct !== 100 ? ` <span class="muted">(${e.pct} %)</span>` : ''}${held} · ${
       g && i !== g.last ? `<b>→ enchaîne avec ${esc(e.group + (g.pos + 2))}</b>` : g ? `repos ${restLabel(e.rest)} après le superset` : `repos ${restLabel(e.rest)}`}</div>
-    ${l.tip ? `<div class="tip">${esc(l.tip)}</div>` : ''}
+    ${IMGS.has(e.lift) ? `<div class="exhead">${demo(e.lift)}<div class="tip">${esc(l.tip || '')}</div></div>` : l.tip ? `<div class="tip">${esc(l.tip)}</div>` : ''}
     ${define}${lastInfo}
     <div class="sets">${e.sets.map((s, j) => `
       <div class="set ${s.done ? 'done' : ''}" id="set-${i}-${j}">
@@ -746,7 +765,7 @@ function viewProgram() {
       const others = usedIn(it.lift).filter(n => n !== s.name);
       const a = `data-si="${si}" data-ii="${ii}"`;
       h += `<div class="card ${it.added ? 'added' : ''}" style="margin-bottom:10px">
-        <div class="row"><input class="pname grow" data-p="lname" ${a} value="${esc(l.name)}">${it.group ? `<span class="badge">Superset ${esc(it.group)}</span>` : ''}${it.added ? '<span class="badge added">Ajouté</span>' : ''}</div>
+        <div class="row">${IMGS.has(it.lift) ? `<img class="pthumb" src="img/${it.lift}-0.jpg" alt="" loading="lazy">` : ''}<input class="pname grow" data-p="lname" ${a} value="${esc(l.name)}">${it.group ? `<span class="badge">Superset ${esc(it.group)}</span>` : ''}${it.added ? '<span class="badge added">Ajouté</span>' : ''}</div>
         <div class="pgrid">
           <div><label>Séries</label><input inputmode="numeric" data-p="sets" ${a} value="${it.sets}"></div>
           <div><label>Reps / s</label><input inputmode="numeric" data-p="reps" ${a} value="${it.reps}"></div>
@@ -808,6 +827,7 @@ function viewSettings() {
     <button class="grow" data-act="import">Importer</button></div>
     <input type="file" id="importFile" accept="application/json,.json" hidden></div>
   <div class="card"><h3>Installer sur le téléphone</h3>
+    <p class="credit">Images des exercices : Free Exercise DB (domaine public).</p>
     <p class="sm muted">iPhone : Safari → bouton Partager → « Sur l’écran d’accueil ».<br>Android : Chrome → menu ⋮ → « Installer l’application ».<br>Elle fonctionne ensuite hors connexion.</p></div>
   <div class="card"><h3>Réinitialiser</h3>
     <div class="row wrap"><button class="danger grow small" data-act="resetProg">Programme par défaut (garde l’historique)</button>
@@ -861,6 +881,12 @@ document.addEventListener('click', ev => {
     case 'dismiss': applySuggestion(b.dataset.h, +b.dataset.k, false); break;
     case 'tadd': if (timer) { timer.end += +b.dataset.v * 1000; timer.total = Math.max(1, timer.total + +b.dataset.v); if (timer.end > Date.now()) { timer.ended = false; runTimer(); } localStorage.setItem(TIMER_STORE, JSON.stringify(timer)); updTimer(); } break;
     case 'tstop': stopTimer(); break;
+    case 'zoom': {
+      const l = S.lifts[b.dataset.id] || {};
+      $('#zoom').innerHTML = `${demo(b.dataset.id, false)}<h3>${esc(l.name)}</h3><p>${esc(l.tip || '')}</p><button class="primary" data-act="unzoom">Fermer</button>`;
+      $('#zoom').hidden = false; break;
+    }
+    case 'unzoom': $('#zoom').hidden = true; break;
     case 'hmode': ui.histMode = b.dataset.v; render(); break;
     case 'hopen': ui.histDetail = b.dataset.id; render(); scrollTo(0, 0); break;
     case 'lopen': ui.liftDetail = b.dataset.id; render(); scrollTo(0, 0); break;

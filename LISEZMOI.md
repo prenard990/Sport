@@ -6,3 +6,4 @@ Application web (une seule page, hors connexion, sans compte) pour suivre les s�
 - iPhone : Safari → Partager → « Sur l'écran d'accueil ». Android : Chrome → ⋮ → « Installer l'application ».
 - Données dans le navigateur (localStorage). Réglages → Exporter / Importer pour sauvegarder en JSON.
 - Après une modification du code, incrémenter `VERSION` dans `sw.js`.
+- Images des exercices : [Free Exercise DB](https://github.com/yuhonas/free-exercise-db) (domaine public, Unlicense).
