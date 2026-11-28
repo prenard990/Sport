@@ -72,6 +72,14 @@ h3{font-size:17px;margin:0}
 #zoom h3{margin:14px auto 6px;max-width:620px;width:100%}
 #zoom p{margin:0 auto 16px;max-width:620px;width:100%;color:var(--muted)}
 .credit{font-size:12px;color:var(--muted)}
+.warm summary{color:var(--ink);font-size:16px;padding:2px 0}
+.wstep{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.wstep:last-of-type{border-bottom:0}
+.wcheck{width:46px;height:46px;min-height:46px;padding:0;border:2px solid var(--line);font-size:20px;flex:none}
+.wstep.done .wcheck{background:var(--ok);border-color:var(--ok);color:#0b2a1c}
+.wstep.done span{color:var(--muted);text-decoration:line-through}
+.wstep button.small{flex:none}
+.ramp{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--panel2);font-size:15px}
 .info{font-size:14px;border-radius:10px;padding:9px 11px;margin:0 0 10px;background:var(--panel2)}
 .info.ok{background:var(--ok-soft)} .info.warn{background:var(--warn-soft)}
 .info .row{margin-top:8px}
@@ -205,6 +213,26 @@ function toast(msg) { const t = document.createElement('div'); t.className = 'to
 /* Images (domaine public, Free Exercise DB) : img/<id>-0.jpg et -1.jpg */
 const IMGS = new Set(['hip','bulg','rdl','hyper','abdm','kick','tirage','row','dev','elev','face','curl','tri','stepp','sumo','pull','stepb','abdp','dcH','tirH','incl','hammer','triOH','crunch','releve','planche','bridgeU']);
 const demo = (id, zoomable = true) => IMGS.has(id) ? `<button class="demo" ${zoomable ? `data-act="zoom" data-id="${id}"` : ''} aria-label="Voir le mouvement"><img src="img/${id}-0.jpg" alt="" loading="lazy"><img class="b" src="img/${id}-1.jpg" alt="" loading="lazy">${zoomable ? '<span class="z">⤢</span>' : ''}</button>` : '';
+/* Échauffement par séance (une étape par ligne ; « N min » ajoute un minuteur) */
+const WARMUPS = {
+  lun: ['Cardio léger 5 min : vélo, rameur ou marche inclinée',
+        'Mobilité hanches : 10 rotations de hanche par côté + 5 fentes avec rotation du buste par côté',
+        'Activation : 15 ponts fessiers au sol, pause 2 s en haut',
+        'Activation : 15 pas latéraux avec élastique (ou 15 abductions à vide)'],
+  mer: ['Cardio léger 5 min : rameur ou elliptique avec les bras',
+        'Mobilité épaules : 10 cercles de bras vers l’avant + 10 vers l’arrière',
+        'Mobilité : 10 passages d’épaules avec élastique ou bâton',
+        'Activation : 15 face pull légers (élastique ou poulie)',
+        'Activation : 10 pompes inclinées sur un banc'],
+  opt: ['Cardio léger 5 min : rameur ou elliptique',
+        'Mobilité : 8 chat-vache + 10 cercles de bras dans chaque sens',
+        'Activation : 15 rotations externes d’épaule (élastique ou poulie légère)',
+        'Gainage : 8 dead bugs par côté'],
+  sam: ['Cardio léger 5 min : vélo, rameur ou marche inclinée',
+        'Mobilité : 10 balancés de jambe avant-arrière + 10 sur le côté, par jambe',
+        'Activation : 10 squats sumo au poids du corps, descente lente',
+        'Activation : 15 pas latéraux avec élastique (ou 15 abductions à vide)'],
+};
 const ESTIMATES = {rdl: 16, hyper: 5, abdm: 40, kick: 10, sumo: 24, pull: 25, stepb: 8, abdp: 5,
   row: 12, dev: 7, dcH: 10, elev: 4, tirH: 30, incl: 8, hammer: 7, triOH: 10, crunch: 20};
 function defaultData() {
@@ -243,23 +271,23 @@ function defaultData() {
   lifts.sumo.equip = 'halt1';
   const I = (lift, sets, reps, rest, added = false, group = '') => ({id: uid(), lift, sets, reps, rest, added, group});
   return {
-    version: 6,
+    version: 7,
     settings: {startDate: null, weekOverride: 0, factors: [0.65, 0.825], autoTimer: true, sound: true},
     lifts,
     sessions: [
-      {id: 'lun', name: 'Fessiers A', day: 1, items: [
+      {id: 'lun', name: 'Fessiers A', day: 1, warmup: WARMUPS.lun.slice(), items: [
         I('hip', 4, 8, 150), I('bulg', 3, 10, 90), I('rdl', 3, 10, 120, true),
         I('hyper', 3, 15, 90, true), I('abdm', 3, 15, 60), I('kick', 3, 12, 60)]},
-      {id: 'mer', name: 'Haut du corps (supersets)', day: 3, items: [
+      {id: 'mer', name: 'Haut du corps (supersets)', day: 3, warmup: WARMUPS.mer.slice(), items: [
         I('tirage', 4, 10, 0, false, 'A'), I('dev', 4, 10, 90, true, 'A'),
         I('row', 4, 10, 0, true, 'B'), I('dcH', 4, 10, 90, true, 'B'),
         I('curl', 3, 12, 0, false, 'C'), I('tri', 3, 12, 60, false, 'C'),
         I('face', 3, 15, 0, false, 'D'), I('stepp', 3, 12, 60, false, 'D')]},
-      {id: 'opt', name: 'Haut du corps B + abdos', day: 5, optional: true, items: [
+      {id: 'opt', name: 'Haut du corps B + abdos', day: 5, optional: true, warmup: WARMUPS.opt.slice(), items: [
         I('tirH', 3, 12, 75, true), I('incl', 3, 10, 90, true), I('elev', 3, 15, 60, true),
         I('hammer', 3, 12, 60, true), I('triOH', 3, 12, 60, true), I('crunch', 3, 15, 45, true),
         I('releve', 3, 12, 45, true), I('planche', 3, 40, 45, true)]},
-      {id: 'sam', name: 'Fessiers B (supersets)', day: 6, items: [
+      {id: 'sam', name: 'Fessiers B (supersets)', day: 6, warmup: WARMUPS.sam.slice(), items: [
         {...I('hip', 4, 10, 120), pct: 90},
         I('sumo', 4, 12, 0, false, 'A'), I('bridgeU', 4, 12, 90, true, 'A'),
         I('stepb', 3, 10, 0, true, 'B'), I('abdp', 3, 15, 75, false, 'B'),
@@ -284,7 +312,7 @@ function load() {
 /* Mises à jour : v2 = Haut du corps rééquilibré + séance optionnelle ; v3 = Haut du corps en supersets */
 function migrate() {
   const v = S.version || 1;
-  if (v >= 6) return;
+  if (v >= 7) return;
   const d = defaultData(), msg = [];
   if (v < 2) {
   for (const k of ['dcH', 'tirH', 'incl', 'hammer', 'triOH', 'crunch', 'releve', 'planche', 'elev']) if (!S.lifts[k]) S.lifts[k] = d.lifts[k];
@@ -300,6 +328,10 @@ function migrate() {
     S.sessions.splice(at >= 0 ? at + 1 : S.sessions.length, 0, d.sessions.find(x => x.id === 'opt'));
   }
   msg.push('séance optionnelle');
+  }
+  if (v < 7) {
+    S.sessions.forEach(x => { if (!x.warmup) x.warmup = (WARMUPS[x.id] || []).slice(); });
+    msg.push('échauffements');
   }
   if (v < 6) {
     let n = 0;
@@ -325,7 +357,7 @@ function migrate() {
     if (mer2.name === 'Haut du corps') mer2.name = 'Haut du corps (supersets)';
     msg.push('Haut du corps en supersets');
   }
-  S.version = 6;
+  S.version = 7;
   if (S.draft && !S.draft.exercises.some(e => e.sets.some(x => x.done))) S.draft = null;
   save();
   if (msg.length) setTimeout(() => toast('Programme mis à jour : ' + msg.join(' + ')), 400);
@@ -384,7 +416,7 @@ function buildDraft(sess) {
   const w = currentWeek(), f = factorFor(w);
   return {
     sessionId: sess.id, sessionName: sess.name, date: today(), start: null, week: w, factor: f,
-    touched: false, feel: 0, note: '',
+    touched: false, feel: 0, note: '', warm: (sess.warmup || []).map(() => false),
     exercises: sess.items.filter(it => S.lifts[it.lift]).map(it => {
       const l = S.lifts[it.lift], pw = plannedWeight(it, f), n = setsFor(it, w);
       return {
@@ -451,6 +483,7 @@ function viewSeance() {
   if (sess.optional) h += `<div class="info">Séance <b>optionnelle</b> : elle complète « Haut du corps » avec d’autres angles et les abdos. À faire seulement si tu te sens en forme${d.week === 1 ? ' (en semaine 1 de reprise, tu peux la sauter)' : ''}.</div>`;
   h += `<p class="muted sm" style="margin:0 0 12px">${intro}${d.date !== today() ? ` · séance commencée le ${shortDate(d.date)}` : ''}
     · <b style="color:var(--ink)">${doneSets}/${totSets}</b> séries${d.week === 1 ? ' · semaine 1 : une série de moins' : ''}</p>`;
+  h += warmCard(sess, d);
   const G = groupsOf(d.exercises);
   d.exercises.forEach((e, i) => {
     const g = G[i];
@@ -468,6 +501,27 @@ function viewSeance() {
 function feelBtns(target, val) {
   return `<div class="feel">${[1,2,3,4,5].map(n => `<button class="${val === n ? 'on' : ''}" data-act="feel" data-t="${target}" data-v="${n}">${n}</button>`).join('')}</div>
   <div class="legend" style="margin:-4px 0 10px"><span>1 = très dur</span><span>5 = très facile</span></div>`;
+}
+/* Échauffement : étapes à cocher + séries d'approche du premier exercice chargé */
+function warmCard(sess, d) {
+  const W = sess.warmup || []; d.warm ||= [];
+  const ramp = rampHTML(d);
+  if (!W.length && !ramp) return '';
+  const done = W.filter((_, k) => d.warm[k]).length;
+  return `<details class="card warm" ${done < W.length ? 'open' : ''}><summary><b>🔥 Échauffement</b> · ${done}/${W.length}${done === W.length && W.length ? ' ✓' : ''}</summary>
+    ${W.map((t, k) => { const m = t.match(/(\d+)\s*min/);
+      return `<div class="wstep ${d.warm[k] ? 'done' : ''}"><button class="wcheck" data-act="wtoggle" data-k="${k}" aria-label="Fait">✓</button><span class="grow">${esc(t)}</span>${m ? `<button class="small ghost" data-act="wtimer" data-v="${m[1] * 60}">⏱ ${m[1]} min</button>` : ''}</div>`; }).join('')}
+    ${ramp}</details>`;
+}
+function rampHTML(d) {
+  const e = d.exercises.find(x => x.plannedWeight > 0 && S.lifts[x.lift] && S.lifts[x.lift].equip !== 'pdc');
+  if (!e) return '';
+  const l = S.lifts[e.lift], st = stepOf(e.lift), W = e.plannedWeight, seen = new Set();
+  const scheme = W >= 40 ? [[.4, 10], [.6, 6], [.8, 3]] : [[.5, 10], [.75, 6]];
+  const rows = scheme.map(([p, r]) => [l.equip === 'barre' ? Math.max(20, roundStep(W * p, st)) : Math.max(st, roundStep(W * p, st)), r])
+    .filter(([w]) => w < W && !seen.has(w) && seen.add(w));
+  if (!rows.length) return '';
+  return `<div class="ramp"><b>Séries d’approche · ${esc(e.name)}</b><div class="sm muted" style="margin-top:4px">${rows.map(([w, r]) => `<b style="color:var(--ink)">${fmt(w)} kg × ${r}</b>`).join(' → ')} → puis tes séries à ${fmt(W)} kg. Repos court entre chaque (45 s à 1 min).</div></div>`;
 }
 /* Supersets : exercices consécutifs portant la même lettre */
 function groupsOf(list) {
@@ -638,7 +692,8 @@ function runTimer() {
 function updTimer() {
   if (!timer) return;
   const left = (timer.end - Date.now()) / 1000;
-  $('#timerLabel').textContent = left > 0 ? `Repos · ${timer.label}` : 'Repos terminé — c’est reparti !';
+  const wu = timer.label === 'Échauffement';
+  $('#timerLabel').textContent = left > 0 ? (wu ? 'Échauffement' : `Repos · ${timer.label}`) : (wu ? 'Cardio terminé !' : 'Repos terminé — c’est reparti !');
   $('#timerTime').textContent = mmss(Math.ceil(Math.max(0, left)));
   $('#timerBar').style.width = `${Math.max(0, Math.min(100, (1 - left / timer.total) * 100))}%`;
   if (left <= 0 && !timer.ended) {
@@ -759,6 +814,8 @@ function viewProgram() {
     h += `<section class="card" style="background:var(--bg)">
       <div class="sessHead"><div><label>Nom de la séance</label><input data-p="sname" data-si="${si}" value="${esc(s.name)}"></div>
       <div><label>Jour</label><select data-p="sday" data-si="${si}">${DAYS.map((d, i) => `<option value="${i}" ${+s.day === i ? 'selected' : ''}>${d}</option>`).join('')}</select></div></div>
+      <label>Échauffement (une étape par ligne · écrire « 5 min » ajoute un minuteur)</label>
+      <textarea data-p="swarm" data-si="${si}" style="min-height:110px;margin-bottom:8px">${esc((s.warmup || []).join('\n'))}</textarea>
       <div class="switch" style="padding-top:0"><span class="sm">Séance optionnelle (ne s’ouvre que le jour même)</span><input type="checkbox" data-p="sopt" data-si="${si}" ${s.optional ? 'checked' : ''}></div>`;
     s.items.forEach((it, ii) => {
       const l = S.lifts[it.lift]; if (!l) return;
@@ -887,6 +944,8 @@ document.addEventListener('click', ev => {
       $('#zoom').hidden = false; break;
     }
     case 'unzoom': $('#zoom').hidden = true; break;
+    case 'wtoggle': { d.warm ||= []; const k = +b.dataset.k; d.warm[k] = !d.warm[k]; d.touched = true; if (d.warm[k] && !d.start) { d.start = Date.now(); keepAwake(); } save(); render(); break; }
+    case 'wtimer': unlockAudio(); startTimer(+b.dataset.v, 'Échauffement'); break;
     case 'hmode': ui.histMode = b.dataset.v; render(); break;
     case 'hopen': ui.histDetail = b.dataset.id; render(); scrollTo(0, 0); break;
     case 'lopen': ui.liftDetail = b.dataset.id; render(); scrollTo(0, 0); break;
@@ -909,7 +968,7 @@ document.addEventListener('click', ev => {
     }
     case 'sadd': {
       const name = prompt('Nom de la nouvelle séance :', 'Nouvelle séance');
-      if (name && name.trim()) { S.sessions.push({id: uid(), name: name.trim(), day: 5, items: []}); progChanged(true); }
+      if (name && name.trim()) { S.sessions.push({id: uid(), name: name.trim(), day: 5, warmup: [], items: []}); progChanged(true); }
       break;
     }
     case 'sdel': if (confirm(`Supprimer la séance « ${S.sessions[si].name} » ? (l’historique est conservé)`)) { S.sessions.splice(si, 1); progChanged(true); } break;
@@ -952,6 +1011,7 @@ document.addEventListener('change', ev => {
   if (p === 'sname') { s.name = t.value.trim() || s.name; return progChanged(false); }
   if (p === 'sday') { s.day = +t.value; return progChanged(false); }
   if (p === 'sopt') { s.optional = t.checked; return progChanged(true); }
+  if (p === 'swarm') { s.warmup = t.value.split('\n').map(x => x.trim()).filter(Boolean); return progChanged(false); }
   if (p === 'group') { s.items[+t.dataset.ii].group = t.value; return progChanged(true); }
   const it = s.items[+t.dataset.ii], l = S.lifts[it.lift];
   if (p === 'lname') { if (t.value.trim()) l.name = t.value.trim(); }
